@@ -1,10 +1,11 @@
-# [Project name]
+# RedBrick Inventory SaaS
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Multi-tenant inventory, sales and receivables operations software for companies managing physical goods across warehouses.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server
+- `pnpm --filter @workspace/redbrick-inventory run dev` — run the web app
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
@@ -14,6 +15,7 @@ _Replace the heading above with the project's name, and this line with one sente
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
+- Web: React + Vite + TypeScript
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
@@ -22,24 +24,37 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `architecture.md` — product architecture, tenancy/security model and transaction rules
+- `implementation-plan.md` — phased delivery plan and acceptance gates
+- `lib/api-spec/openapi.yaml` — source of truth for API contracts
+- `lib/db/src/schema/redbrick.ts` — Phase 0 database schema
+- `artifacts/api-server/src/routes/` — API route modules
+- `artifacts/redbrick-inventory/src/` — web app shell and product screens
+- `artifacts/redbrick-inventory/src/index.css` — shared visual tokens
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The product is tenant-first: RedBrick is seed data for a tenant, not a special UI branch.
+- Critical API reads include `tenant_id` explicitly; posting operations will move into transactional domain functions as inventory is added.
+- The API contract is OpenAPI-first and generated hooks are consumed by the web app.
+- The first workspace slice uses the provided PostgreSQL database with Drizzle; provider-specific Supabase services stay behind explicit future integration boundaries.
+- Posted inventory and financial records are designed to be immutable; corrections use reversal/adjustment records.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+The current slice provides a live operations dashboard, tenant context/settings, customers, products, warehouses and responsive entry points for inventory, invoicing, payments, returns, write-offs, promotions and reporting. The next slices add the ledger and transactional posting paths behind those entry points.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+No standing user preferences have been recorded.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Run API codegen after changing `lib/api-spec/openapi.yaml`.
+- Run the API and web workflows through their managed artifact workflows rather than root-level dev commands.
+- Do not add client-side direct writes for inventory or receivables posting.
 
 ## Pointers
 
 - See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+- See `architecture.md` before changing tenant or transaction boundaries

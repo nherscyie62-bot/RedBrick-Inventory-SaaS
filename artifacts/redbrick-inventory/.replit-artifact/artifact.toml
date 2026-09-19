@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "RedBrick Inventory SaaS"
+description = "A multi-tenant inventory, sales and receivables platform for companies managing physical goods across warehouses."
+version = "1.0.0"
+id = "artifacts/redbrick-inventory"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25428
+
+[services.development]
+run = "pnpm --filter @workspace/redbrick-inventory run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/redbrick-inventory", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/redbrick-inventory/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25428"
+BASE_PATH = "/"

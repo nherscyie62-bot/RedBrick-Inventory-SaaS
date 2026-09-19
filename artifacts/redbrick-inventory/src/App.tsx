@@ -1,0 +1,556 @@
+import { useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import {
+  Activity,
+  AlertCircle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  BarChart3,
+  Bell,
+  Boxes,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleDollarSign,
+  ClipboardList,
+  Clock3,
+  CreditCard,
+  FileBarChart,
+  FileText,
+  HelpCircle,
+  LayoutDashboard,
+  LifeBuoy,
+  Menu,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Store,
+  Truck,
+  Undo2,
+  Users,
+  Warehouse as WarehouseIcon,
+  X,
+} from 'lucide-react';
+import {
+  getGetDashboardActivityQueryKey,
+  getGetDashboardSummaryQueryKey,
+  getGetTenantContextQueryKey,
+  getGetTenantSettingsQueryKey,
+  getHealthCheckQueryKey,
+  getListCustomersQueryKey,
+  getListProductsQueryKey,
+  getListWarehousesQueryKey,
+  useCreateCustomer,
+  useCreateProduct,
+  useCreateWarehouse,
+  useGetDashboardActivity,
+  useGetDashboardSummary,
+  useGetTenantContext,
+  useGetTenantSettings,
+  useHealthCheck,
+  useListCustomers,
+  useListProducts,
+  useListWarehouses,
+  useUpdateTenantSettings,
+} from '@workspace/api-client-react';
+import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
+import NotFound from '@/pages/not-found';
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+});
+
+const navGroups = [
+  {
+    label: 'Operate',
+    items: [
+      { href: '/', label: 'Overview', icon: LayoutDashboard },
+      { href: '/inventory', label: 'Inventory', icon: Boxes },
+      { href: '/invoices', label: 'Invoices', icon: FileText },
+      { href: '/payments', label: 'Payments', icon: CreditCard },
+    ],
+  },
+  {
+    label: 'Manage',
+    items: [
+      { href: '/customers', label: 'Customers', icon: Users },
+      { href: '/products', label: 'Products', icon: Package },
+      { href: '/warehouses', label: 'Warehouses', icon: WarehouseIcon },
+      { href: '/returns', label: 'Returns', icon: Undo2 },
+      { href: '/writeoffs', label: 'Write-offs', icon: ArrowDownLeft },
+      { href: '/promotions', label: 'Promotions', icon: Store },
+    ],
+  },
+];
+
+const formatMoney = (value: number | null | undefined, currency = 'USD') =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value ?? 0);
+
+const formatDate = (value: string | undefined) =>
+  value
+    ? new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(
+        new Date(value),
+      )
+    : '—';
+
+function LogoMark({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5" data-testid="brand-redbrick">
+      <div className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-primary shadow-sm">
+        <div className="absolute -right-2 -top-2 h-6 w-6 rotate-45 bg-[#f6b24c] opacity-90" />
+        <div className="relative text-[15px] font-extrabold tracking-[-0.08em] text-primary-foreground">RB</div>
+      </div>
+      {!compact && (
+        <div className="leading-none">
+          <div className="text-[15px] font-extrabold tracking-[-0.04em] text-sidebar-foreground">RedBrick</div>
+          <div className="mt-1 font-mono text-[8px] uppercase tracking-[0.18em] text-sidebar-foreground/45">Operations</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`rb-shimmer rounded-md ${className}`} aria-hidden="true" />;
+}
+
+function QueryError({ message = 'We could not load this workspace.' }: { message?: string }) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive" data-testid="status-query-error">
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>
+        <p className="font-semibold">{message}</p>
+        <p className="mt-1 text-destructive/75">Check the connection and try refreshing this view.</p>
+      </div>
+    </div>
+  );
+}
+
+function PageHeader({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-7 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <div>
+        <div className="mb-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">{eyebrow}</div>
+        <h1 className="text-[28px] font-extrabold tracking-[-0.055em] text-foreground md:text-[34px]" data-testid="text-page-title">
+          {title}
+        </h1>
+        <p className="mt-2 max-w-2xl text-[13px] leading-6 text-muted-foreground">{description}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Button({
+  children,
+  variant = 'primary',
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }) {
+  const variants = {
+    primary: 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
+    secondary: 'border border-border bg-card text-foreground hover:bg-muted',
+    ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
+    danger: 'border border-destructive/25 bg-destructive/5 text-destructive hover:bg-destructive/10',
+  };
+  return (
+    <button
+      {...props}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-[12px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Field({
+  label,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <input
+        {...props}
+        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/10"
+      />
+    </label>
+  );
+}
+
+function Modal({
+  title,
+  description,
+  onClose,
+  children,
+}: {
+  title: string;
+  description: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-foreground/30 p-0 backdrop-blur-[2px] sm:items-center sm:p-5" role="dialog" aria-modal="true">
+      <div className="rb-enter max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6">
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-extrabold tracking-[-0.04em]">{title}</h2>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close dialog" data-testid="button-close-dialog">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AppShell({ children }: { children: ReactNode }) {
+  const [location, setLocation] = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), retry: false } });
+  const context = tenant.data;
+  const initials = context?.currentUser?.name
+    ?.split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() ?? 'OP';
+
+  const closeMobile = () => setMobileOpen(false);
+
+  return (
+    <div className="rb-noise min-h-[100dvh] bg-background text-foreground">
+      <div className={`fixed inset-0 z-20 bg-foreground/25 transition-opacity md:hidden ${mobileOpen ? 'opacity-100' : 'pointer-events-none opacity-0'}`} onClick={closeMobile} />
+      <aside className={`fixed inset-y-0 left-0 z-30 flex w-[248px] flex-col border-r border-sidebar-border bg-sidebar px-3 py-4 transition-transform duration-200 md:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="mb-8 flex items-center justify-between px-2">
+          <LogoMark />
+          <button onClick={closeMobile} className="rounded-lg p-1.5 text-sidebar-foreground/50 hover:bg-sidebar-accent md:hidden" aria-label="Close navigation" data-testid="button-close-navigation">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mb-5 rounded-xl border border-sidebar-border bg-sidebar-accent/60 px-3 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 font-mono text-[10px] font-medium text-primary">{context?.shortCode ?? 'RB'}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[12px] font-bold text-sidebar-foreground">{context?.tradingName ?? 'RedBrick workspace'}</div>
+              <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.1em] text-sidebar-foreground/45">{context?.currency ?? 'USD'} · {context?.timezone ?? 'UTC'}</div>
+            </div>
+            <ChevronDown className="ml-auto h-3.5 w-3.5 text-sidebar-foreground/40" />
+          </div>
+        </div>
+        <nav className="flex-1 space-y-6 overflow-y-auto" aria-label="Primary navigation">
+          {navGroups.map((group) => (
+            <div key={group.label}>
+              <div className="mb-2 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/35">{group.label}</div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = location === item.href;
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      href={item.href}
+                      key={item.href}
+                      onClick={closeMobile}
+                      data-testid={`link-nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
+                      className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold transition-colors ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}
+                    >
+                      <Icon className={`h-4 w-4 ${active ? 'text-primary-foreground' : 'text-sidebar-foreground/45 group-hover:text-sidebar-foreground'}`} />
+                      {item.label}
+                      {item.label === 'Inventory' && <span className={`ml-auto rounded-md px-1.5 py-0.5 font-mono text-[9px] ${active ? 'bg-primary-foreground/15' : 'bg-sidebar-accent text-sidebar-foreground/50'}`}>12</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <div>
+            <div className="mb-2 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/35">Insights</div>
+            <Link href="/reports" onClick={closeMobile} data-testid="link-nav-reports" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold transition-colors ${location === '/reports' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
+              <BarChart3 className="h-4 w-4" /> Reports
+            </Link>
+          </div>
+        </nav>
+        <div className="mt-5 space-y-1 border-t border-sidebar-border pt-4">
+          <Link href="/settings" onClick={closeMobile} data-testid="link-nav-settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold ${location === '/settings' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
+            <Settings className="h-4 w-4" /> Settings
+          </Link>
+          <button onClick={() => setLocation('/login')} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <ArrowUpRight className="h-4 w-4 rotate-180" /> Sign out
+          </button>
+          <div className="mt-3 flex items-center gap-2.5 px-3 pt-2">
+            <div className="grid h-7 w-7 place-items-center rounded-full bg-[#f6b24c] text-[10px] font-extrabold text-[#4b3421]" data-testid="avatar-current-user">{initials}</div>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-bold text-sidebar-foreground/85">{context?.currentUser?.name ?? 'Operations user'}</div>
+              <div className="truncate text-[10px] text-sidebar-foreground/40">{context?.currentUser?.role ?? 'Operator'}</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div className="md:pl-[248px]">
+        <header className="sticky top-0 z-10 flex h-[68px] items-center justify-between border-b border-border/80 bg-background/90 px-4 backdrop-blur-md sm:px-7">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setMobileOpen(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted md:hidden" aria-label="Open navigation" data-testid="button-open-navigation">
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
+              <span className="font-mono uppercase tracking-[0.12em] text-muted-foreground/60">Workspace</span>
+              <ChevronRight className="h-3 w-3" />
+              <span className="font-semibold text-foreground">{location === '/' ? 'Overview' : location.slice(1).replace('-', ' ')}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold sm:flex ${health.isError ? 'border-destructive/20 bg-destructive/5 text-destructive' : 'border-accent/20 bg-accent/5 text-accent'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${health.isError ? 'bg-destructive' : 'bg-accent'}`} />
+              {health.isError ? 'Offline' : 'Live'}
+            </div>
+            <button onClick={() => setNotificationsOpen((open) => !open)} className="relative rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="View notifications" data-testid="button-notifications">
+              <Bell className="h-[17px] w-[17px]" />
+              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+            </button>
+            {notificationsOpen && <div className="absolute right-16 top-14 w-64 rounded-xl border border-border bg-card p-4 shadow-lg" data-testid="popover-notifications"><div className="flex items-center justify-between"><span className="text-xs font-extrabold">Notifications</span><button onClick={() => setNotificationsOpen(false)} className="text-muted-foreground hover:text-foreground" aria-label="Close notifications" data-testid="button-close-notifications"><X className="h-3.5 w-3.5" /></button></div><p className="mt-3 text-[11px] leading-5 text-muted-foreground">You are all caught up. New operational alerts will appear here.</p></div>}
+            <Link href="/settings" className="grid h-8 w-8 place-items-center rounded-full bg-secondary text-[10px] font-extrabold text-secondary-foreground" data-testid="link-user-settings">{initials}</Link>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-9">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function MetricCard({ label, value, detail, icon: Icon, tone = 'red', loading = false }: { label: string; value: string; detail: string; icon: typeof Activity; tone?: 'red' | 'amber' | 'teal' | 'navy'; loading?: boolean }) {
+  const colors = { red: 'bg-primary/10 text-primary', amber: 'bg-[#f6b24c]/20 text-[#9a651f]', teal: 'bg-accent/10 text-accent', navy: 'bg-secondary text-secondary-foreground' };
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 shadow-xs transition-shadow hover:shadow-sm" data-testid={`card-metric-${label.toLowerCase().replace(/\s+/g, '-')}`}>
+      <div className="flex items-start justify-between">
+        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{label}</div>
+        <div className={`grid h-8 w-8 place-items-center rounded-lg ${colors[tone]}`}><Icon className="h-4 w-4" /></div>
+      </div>
+      {loading ? <Skeleton className="mt-4 h-8 w-28" /> : <div className="mt-4 text-[25px] font-extrabold tracking-[-0.06em]" data-testid={`text-metric-${label.toLowerCase().replace(/\s+/g, '-')}`}>{value}</div>}
+      <div className="mt-1 text-[11px] text-muted-foreground">{detail}</div>
+    </div>
+  );
+}
+
+function DashboardPage() {
+  const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
+  const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
+  const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const queryClient = useQueryClient();
+  const currency = tenant.data?.currency ?? 'USD';
+  const loading = summary.isLoading;
+  const data = summary.data;
+  return (
+    <div className="rb-enter">
+      <PageHeader
+        eyebrow="Monday · operations brief"
+        title={`Good morning${tenant.data?.currentUser?.name ? `, ${tenant.data.currentUser.name.split(' ')[0]}` : ''}.`}
+        description="Here is the pulse of your inventory, sales, and collections across the workspace."
+        action={<Button variant="secondary" onClick={() => { queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() }); queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() }); }} data-testid="button-refresh-dashboard"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>}
+      />
+      {summary.isError ? <QueryError message="Dashboard data is temporarily unavailable." /> : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard label="Sales today" value={formatMoney(data?.todaySales, currency)} detail="vs. same day last week" icon={CircleDollarSign} tone="red" loading={loading} />
+            <MetricCard label="Month to date" value={formatMoney(data?.monthlySales, currency)} detail="Current trading period" icon={BarChart3} tone="amber" loading={loading} />
+            <MetricCard label="Receivables" value={formatMoney(data?.outstandingReceivables, currency)} detail={data?.overdueReceivables ? `${formatMoney(data.overdueReceivables, currency)} overdue` : 'Nothing overdue'} icon={CreditCard} tone="teal" loading={loading} />
+            <MetricCard label="Inventory value" value={formatMoney(data?.inventoryValue, currency)} detail={data?.lowStockItems ? `${data.lowStockItems} items need attention` : 'Stock levels look healthy'} icon={Boxes} tone="navy" loading={loading} />
+          </div>
+          <div className="mt-5 grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
+            <section className="rounded-xl border border-border bg-card shadow-xs">
+              <div className="flex items-center justify-between border-b border-border px-5 py-4">
+                <div>
+                  <h2 className="text-sm font-extrabold tracking-[-0.02em]">Latest activity</h2>
+                  <p className="mt-1 text-[11px] text-muted-foreground">A real-time trail of what is moving in your workspace.</p>
+                </div>
+                <Link href="/reports" className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline" data-testid="link-view-activity">View reports <ChevronRight className="h-3 w-3" /></Link>
+              </div>
+              <div className="divide-y divide-border">
+                {activity.isLoading && [1, 2, 3, 4].map((item) => <div key={item} className="flex gap-3 px-5 py-4"><Skeleton className="h-8 w-8 rounded-lg" /><div className="flex-1"><Skeleton className="h-3 w-2/5" /><Skeleton className="mt-2 h-2.5 w-3/5" /></div></div>)}
+                {activity.isError && <div className="p-5"><QueryError message="Recent activity could not be loaded." /></div>}
+                {!activity.isLoading && !activity.isError && (activity.data?.length ?? 0) === 0 && <div className="px-5 py-12 text-center"><Activity className="mx-auto h-7 w-7 text-muted-foreground/40" /><p className="mt-3 text-sm font-semibold">No activity yet</p><p className="mt-1 text-xs text-muted-foreground">Actions from your team will appear here.</p></div>}
+                {activity.data?.slice(0, 6).map((item) => <ActivityRow key={item.id} item={item} currency={currency} />)}
+              </div>
+            </section>
+            <div className="space-y-5">
+              <section className="overflow-hidden rounded-xl border border-[#333f54] bg-sidebar text-sidebar-foreground shadow-sm">
+                <div className="relative p-5">
+                  <div className="absolute right-0 top-0 h-28 w-28 rounded-full bg-primary/20 blur-2xl" />
+                  <div className="relative font-mono text-[10px] uppercase tracking-[0.18em] text-[#f6b24c]">Your strongest signal</div>
+                  <div className="relative mt-7 text-[12px] text-sidebar-foreground/55">Top product this period</div>
+                  <div className="relative mt-1 truncate text-[22px] font-extrabold tracking-[-0.05em]" data-testid="text-top-product">{data?.topProduct ?? (loading ? 'Loading' : 'No product data')}</div>
+                  <div className="relative mt-5 flex items-end justify-between">
+                    <div className="h-8 w-28"><Sparkline /></div>
+                    <div className="font-mono text-[10px] text-sidebar-foreground/45">last 30 days</div>
+                  </div>
+                </div>
+              </section>
+              <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
+                <div className="flex items-start justify-between">
+                  <div><h2 className="text-sm font-extrabold">Needs attention</h2><p className="mt-1 text-[11px] text-muted-foreground">Small moves before they become blockers.</p></div>
+                  <AlertCircle className="h-4 w-4 text-[#b87826]" />
+                </div>
+                <div className="mt-4 space-y-2.5">
+                  <AttentionItem count={data?.lowStockItems ?? 0} label="items below reorder level" href="/inventory" />
+                  <AttentionItem count={data?.overdueReceivables ? 1 : 0} label="receivable accounts overdue" href="/payments" />
+                  <AttentionItem count={data?.activeCustomers ?? 0} label="active customers in your book" href="/customers" quiet />
+                </div>
+              </section>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Sparkline() {
+  return <svg viewBox="0 0 120 32" className="h-full w-full" fill="none" aria-label="Sales trend"><path d="M1 25C10 24 12 18 19 21C27 24 31 17 38 18C45 19 49 11 56 14C65 18 67 9 76 12C84 15 90 4 97 8C104 12 108 3 119 1" stroke="#f6b24c" strokeWidth="2" strokeLinecap="round" /><path d="M1 25C10 24 12 18 19 21C27 24 31 17 38 18C45 19 49 11 56 14C65 18 67 9 76 12C84 15 90 4 97 8C104 12 108 3 119 1V32H1Z" fill="url(#fill)" opacity=".12" /><defs><linearGradient id="fill" x1="60" y1="0" x2="60" y2="32"><stop stopColor="#f6b24c" /><stop offset="1" stopColor="#f6b24c" stopOpacity="0" /></linearGradient></defs></svg>;
+}
+
+function ActivityRow({ item, currency }: { item: { id: string; type: string; title: string; description: string; amount: number | null; occurredAt: string; actor: string }; currency: string }) {
+  const iconMap: Record<string, typeof FileText> = { invoice: FileText, payment: CreditCard, stock: Boxes, return: Undo2, writeoff: ArrowDownLeft, promotion: Store, setting: Settings };
+  const Icon = iconMap[item.type] ?? Activity;
+  return (
+    <div className="flex items-center gap-3 px-5 py-3.5" data-testid={`row-activity-${item.id}`}>
+      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-secondary text-secondary-foreground"><Icon className="h-3.5 w-3.5" /></div>
+      <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-bold">{item.title}</div><div className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.description} · {item.actor}</div></div>
+      <div className="shrink-0 text-right"><div className="font-mono text-[11px] font-medium">{item.amount !== null ? formatMoney(item.amount, currency) : '—'}</div><div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-muted-foreground"><Clock3 className="h-2.5 w-2.5" />{formatDate(item.occurredAt)}</div></div>
+    </div>
+  );
+}
+
+function AttentionItem({ count, label, href, quiet = false }: { count: number; label: string; href: string; quiet?: boolean }) {
+  return <Link href={href} className={`flex items-center justify-between rounded-lg border px-3 py-2.5 transition-colors hover:bg-muted ${quiet ? 'border-border/70' : 'border-[#f6b24c]/25 bg-[#f6b24c]/5'}`} data-testid={`link-attention-${href.slice(1)}`}><span className={`text-[11px] ${quiet ? 'text-muted-foreground' : 'font-semibold'}`}><strong className="mr-1.5 font-mono text-[13px]">{count}</strong>{label}</span><ChevronRight className="h-3.5 w-3.5 text-muted-foreground" /></Link>;
+}
+
+function SearchBar({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+  return <div className="relative w-full sm:max-w-[320px]"><Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-[12px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-search" /></div>;
+}
+
+function TableFrame({ children }: { children: ReactNode }) {
+  return <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs"><div className="overflow-x-auto">{children}</div></div>;
+}
+
+function StatusPill({ status }: { status: string }) {
+  const active = status === 'active';
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] ${active ? 'bg-accent/10 text-accent' : 'bg-muted text-muted-foreground'}`} data-testid={`status-${status}`}><span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-accent' : 'bg-muted-foreground/50'}`} />{status}</span>;
+}
+
+function CustomersPage() {
+  const customers = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const create = useCreateCustomer();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ code: '', name: '', category: '', phone: '', email: '' });
+  const filtered = useMemo(() => (customers.data ?? []).filter((item) => `${item.code} ${item.name} ${item.category} ${item.email}`.toLowerCase().includes(search.toLowerCase())), [customers.data, search]);
+  const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: form }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setOpen(false); setForm({ code: '', name: '', category: '', phone: '', email: '' }); } }); };
+  return <div className="rb-enter"><PageHeader eyebrow="Manage / customer book" title="Customers" description="Keep the people and businesses behind every order easy to find." action={<Button onClick={() => setOpen(true)} data-testid="button-create-customer"><Plus className="h-3.5 w-3.5" /> Add customer</Button>} />{customers.isError ? <QueryError /> : <TableFrame><div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Customer directory</div><div className="mt-1 text-[11px] text-muted-foreground">{customers.data?.length ?? 0} accounts in this workspace</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search customers..." /></div><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Account</th><th className="px-4 py-3 font-medium">Category</th><th className="px-4 py-3 font-medium">Contact</th><th className="px-4 py-3 font-medium">Outstanding</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Added</th></tr></thead><tbody className="divide-y divide-border">{customers.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={6} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}{!customers.isLoading && filtered.map((customer) => <tr key={customer.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-customer-${customer.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{customer.code}</div><div className="mt-1 font-bold">{customer.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{customer.category || 'General'}</td><td className="px-4 py-3.5"><div>{customer.phone || '—'}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{customer.email || '—'}</div></td><td className="px-4 py-3.5 font-mono font-medium">{formatMoney(customer.outstandingBalance)}</td><td className="px-4 py-3.5"><StatusPill status={customer.status} /></td><td className="px-5 py-3.5 text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td></tr>)}{!customers.isLoading && filtered.length === 0 && <tr><td colSpan={6}><EmptyState icon={Users} title={search ? 'No matching customers' : 'Your customer book is empty'} description={search ? 'Try a different name, code, or category.' : 'Add the first account to begin your customer book.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add customer</Button> : undefined} /></td></tr>}</tbody></table></TableFrame>}{open && <Modal title="Add customer" description="Create a customer account for orders and receivables." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Account code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="CUS-1042" /><Field label="Customer name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Northline Market" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Retail" /><Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+1 555 000 0000" /></div><Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="orders@northline.co" />{create.isError && <QueryError message="Customer could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.code || !form.name} data-testid="button-save-customer">{create.isPending ? 'Saving…' : 'Save customer'}</Button></div></form></Modal>}</div>;
+}
+
+function ProductsPage() {
+  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const create = useCreateProduct();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ sku: '', name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' });
+  const filtered = useMemo(() => (products.data ?? []).filter((item) => `${item.sku} ${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase())), [products.data, search]);
+  const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: { ...form, sellingPrice: Number(form.sellingPrice), reorderLevel: Number(form.reorderLevel) } }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() }); setOpen(false); setForm({ sku: '', name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' }); } }); };
+  return <div className="rb-enter"><PageHeader eyebrow="Manage / product catalogue" title="Products" description="A single source of truth for what you sell, where it sits, and when to replenish." action={<Button onClick={() => setOpen(true)} data-testid="button-create-product"><Plus className="h-3.5 w-3.5" /> Add product</Button>} />{products.isError ? <QueryError /> : <TableFrame><div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Product catalogue</div><div className="mt-1 text-[11px] text-muted-foreground">{products.data?.length ?? 0} sellable items</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search products..." /></div><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Product</th><th className="px-4 py-3 font-medium">Category</th><th className="px-4 py-3 font-medium">Unit</th><th className="px-4 py-3 font-medium">Selling price</th><th className="px-4 py-3 font-medium">On hand</th><th className="px-4 py-3 font-medium">Reorder at</th><th className="px-5 py-3 font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{products.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}{!products.isLoading && filtered.map((product) => <tr key={product.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-product-${product.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{product.sku}</div><div className="mt-1 font-bold">{product.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{product.category || 'General'}</td><td className="px-4 py-3.5 text-muted-foreground">{product.unit}</td><td className="px-4 py-3.5 font-mono font-medium">{formatMoney(product.sellingPrice)}</td><td className={`px-4 py-3.5 font-mono font-medium ${product.stockOnHand <= product.reorderLevel ? 'text-[#b87826]' : ''}`}>{product.stockOnHand}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-5 py-3.5"><StatusPill status={product.status} /></td></tr>)}{!products.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={Package} title={search ? 'No matching products' : 'Your product catalogue is empty'} description={search ? 'Try another SKU, name, or category.' : 'Add a product to start tracking stock and sales.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add product</Button> : undefined} /></td></tr>}</tbody></table></TableFrame>}{open && <Modal title="Add product" description="Add a sellable item to your catalogue." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="SKU" required value={form.sku} onChange={(event) => setForm({ ...form, sku: event.target.value })} placeholder="BRK-2401" /><Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" /><Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Selling price" type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="12.50" /><Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" /></div>{create.isError && <QueryError message="Product could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.sku || !form.name} data-testid="button-save-product">{create.isPending ? 'Saving…' : 'Save product'}</Button></div></form></Modal>}</div>;
+}
+
+function WarehousesPage() {
+  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
+  const create = useCreateWarehouse();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ code: '', name: '', location: '', supervisor: '', isDefault: false });
+  const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: form }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListWarehousesQueryKey() }); setOpen(false); setForm({ code: '', name: '', location: '', supervisor: '', isDefault: false }); } }); };
+  return <div className="rb-enter"><PageHeader eyebrow="Manage / physical network" title="Warehouses" description="Know every place your goods live, with ownership and value close at hand." action={<Button onClick={() => setOpen(true)} data-testid="button-create-warehouse"><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>} />{warehouses.isError ? <QueryError /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{warehouses.isLoading && [1, 2, 3].map((item) => <div key={item} className="rounded-xl border border-border bg-card p-5"><Skeleton className="h-4 w-1/2" /><Skeleton className="mt-4 h-8 w-2/5" /><Skeleton className="mt-5 h-3 w-full" /></div>)}{!warehouses.isLoading && warehouses.data?.map((warehouse) => <div key={warehouse.id} className="group rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm" data-testid={`card-warehouse-${warehouse.id}`}><div className="flex items-start justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-secondary-foreground"><WarehouseIcon className="h-5 w-5" /></div><div className="flex items-center gap-2">{warehouse.isDefault && <span className="rounded-full bg-[#f6b24c]/15 px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-[#9a651f]">Default</span>}<StatusPill status={warehouse.active ? 'active' : 'inactive'} /></div></div><div className="mt-5 font-mono text-[10px] text-primary">{warehouse.code}</div><h2 className="mt-1 text-lg font-extrabold tracking-[-0.04em]">{warehouse.name}</h2><div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><Truck className="h-3 w-3" />{warehouse.location || 'Location not set'}</div><div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-4"><div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Stock value</div><div className="mt-1 font-mono text-sm font-medium">{formatMoney(warehouse.stockValue)}</div></div><div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Supervisor</div><div className="mt-1 truncate text-[11px] font-semibold">{warehouse.supervisor || 'Unassigned'}</div></div></div></div>)}{!warehouses.isLoading && (warehouses.data?.length ?? 0) === 0 && <div className="md:col-span-2 xl:col-span-3"><EmptyState icon={WarehouseIcon} title="No warehouses yet" description="Add a warehouse to start separating stock by location." action={<Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>} /></div>}</div>}{open && <Modal title="Add warehouse" description="Create a physical stock location for your workspace." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Warehouse code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="WH-01" /><Field label="Warehouse name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="East yard" /></div><Field label="Location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="14 Foundry Road" /><Field label="Supervisor" value={form.supervisor} onChange={(event) => setForm({ ...form, supervisor: event.target.value })} placeholder="Avery Cole" /><label className="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={form.isDefault} onChange={(event) => setForm({ ...form, isDefault: event.target.checked })} className="h-4 w-4 accent-primary" /> Make this the default warehouse</label>{create.isError && <QueryError message="Warehouse could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.code || !form.name} data-testid="button-save-warehouse">{create.isPending ? 'Saving…' : 'Save warehouse'}</Button></div></form></Modal>}</div>;
+}
+
+function EmptyState({ icon: Icon, title, description, action }: { icon: typeof Package; title: string; description: string; action?: ReactNode }) {
+  return <div className="flex min-h-[220px] flex-col items-center justify-center px-5 py-12 text-center"><div className="grid h-11 w-11 place-items-center rounded-xl bg-secondary text-secondary-foreground"><Icon className="h-5 w-5" /></div><h3 className="mt-4 text-sm font-extrabold">{title}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">{description}</p>{action && <div className="mt-4">{action}</div>}</div>;
+}
+
+function WorkspacePage({ title, eyebrow, description, icon: Icon, primary, note }: { title: string; eyebrow: string; description: string; icon: typeof FileText; primary: string; note: string }) {
+  return <div className="rb-enter"><PageHeader eyebrow={eyebrow} title={title} description={description} action={<Button onClick={() => undefined} disabled data-testid={`button-${title.toLowerCase()}-primary`}><Plus className="h-3.5 w-3.5" /> {primary}</Button>} /><div className="rounded-xl border border-border bg-card shadow-xs"><div className="flex min-h-[390px] flex-col items-center justify-center px-5 py-14 text-center"><div className="relative grid h-16 w-16 place-items-center rounded-2xl bg-primary/10 text-primary"><div className="absolute inset-0 rounded-2xl border border-primary/15" /><Icon className="h-7 w-7" /></div><h2 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">The {title.toLowerCase()} workspace is ready</h2><p className="mt-2 max-w-md text-[13px] leading-6 text-muted-foreground">{note}</p><div className="mt-7 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-left text-[11px] text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5 text-primary" /> This module is enabled for your tenant. Your operational data will appear here as it arrives.</div></div></div></div>;
+}
+
+function InventoryPage() { return <WorkspacePage title="Inventory" eyebrow="Operate / stock control" description="See stock across every warehouse and make the next movement with confidence." icon={Boxes} primary="Record movement" note="Your inventory overview will bring together on-hand counts, reorder signals, and warehouse movements in one fast scan." />; }
+function InvoicesPage() { return <WorkspacePage title="Invoices" eyebrow="Operate / sales ledger" description="Create, review, and follow every invoice from issue to settlement." icon={FileText} primary="New invoice" note="The invoice workspace will show your sales ledger, payment terms, and document status in one focused view." />; }
+function PaymentsPage() { return <WorkspacePage title="Payments" eyebrow="Operate / receivables" description="Keep cash collection visible without losing the customer context." icon={CreditCard} primary="Record payment" note="The receivables workspace will organize open balances, payment history, and overdue accounts for follow-up." />; }
+function ReturnsPage() { return <WorkspacePage title="Returns" eyebrow="Manage / reverse logistics" description="Bring returned goods back into the right stock and customer trail." icon={Undo2} primary="Log return" note="The returns workspace will keep approvals, stock disposition, and customer credits connected." />; }
+function WriteoffsPage() { return <WorkspacePage title="Write-offs" eyebrow="Manage / stock adjustments" description="Record damaged, expired, or missing goods with a clear audit trail." icon={ArrowDownLeft} primary="Record write-off" note="The write-offs workspace will make disposals reviewable and keep inventory valuation honest." />; }
+function PromotionsPage() { return <WorkspacePage title="Promotions" eyebrow="Manage / distribution" description="Coordinate promotional stock without losing sight of what leaves the warehouse." icon={Store} primary="New promotion" note="The promotions workspace will organize promotional distributions, destinations, and stock impact." />; }
+function ReportsPage() { return <WorkspacePage title="Reports" eyebrow="Insights / operating picture" description="Turn your operational data into decisions your team can act on." icon={FileBarChart} primary="Build report" note="Choose the report view that matches the question in front of you: sales, inventory, receivables, or warehouse performance." />; }
+
+function SettingsPage() {
+  const settings = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  const update = useUpdateTenantSettings();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<Record<string, string | number | boolean> | null>(null);
+  const current = form ?? (settings.data ? { tradingName: settings.data.tradingName, address: settings.data.address, phone: settings.data.phone, email: settings.data.email, invoicePrefix: settings.data.invoicePrefix, defaultPaymentTerms: settings.data.defaultPaymentTerms, primaryColor: settings.data.primaryColor, secondaryColor: settings.data.secondaryColor, negativeInventoryEnabled: settings.data.negativeInventoryEnabled } : null);
+  const setValue = (key: string, value: string | number | boolean) => setForm({ ...(current ?? {}), [key]: value });
+  const save = (event: FormEvent) => { event.preventDefault(); if (!current) return; update.mutate({ data: current as never }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setForm(null); } }); };
+  return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />{settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div> : <form id="settings-form" onSubmit={save} className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6"><div className="mb-6 border-b border-border pb-4"><h2 className="text-sm font-extrabold">Business identity</h2><p className="mt-1 text-[11px] text-muted-foreground">These details anchor invoices and internal views.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Trading name" required value={String(current?.tradingName ?? '')} onChange={(event) => setValue('tradingName', event.target.value)} /><Field label="Invoice prefix" required value={String(current?.invoicePrefix ?? '')} onChange={(event) => setValue('invoicePrefix', event.target.value)} /><Field label="Phone" value={String(current?.phone ?? '')} onChange={(event) => setValue('phone', event.target.value)} /><Field label="Email" type="email" value={String(current?.email ?? '')} onChange={(event) => setValue('email', event.target.value)} /></div><label className="mt-4 block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Address</span><textarea value={String(current?.address ?? '')} onChange={(event) => setValue('address', event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" /></label><div className="mt-7 border-t border-border pt-5"><h2 className="text-sm font-extrabold">Operating defaults</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Default payment terms (days)" type="number" min="0" value={String(current?.defaultPaymentTerms ?? 0)} onChange={(event) => setValue('defaultPaymentTerms', Number(event.target.value))} /><Field label="Currency" value={settings.data?.currency ?? 'USD'} disabled /></div><label className="mt-5 flex items-center gap-3 text-[12px] font-semibold"><input type="checkbox" checked={Boolean(current?.negativeInventoryEnabled)} onChange={(event) => setValue('negativeInventoryEnabled', event.target.checked)} className="h-4 w-4 accent-primary" /> Allow inventory to go below zero</label></div>{update.isError && <div className="mt-5"><QueryError message="Changes could not be saved. Try again." /></div>}{!update.isError && !update.isPending && form === null && <div className="mt-5 flex items-center gap-2 text-[11px] text-accent"><Check className="h-3.5 w-3.5" /> All changes are saved.</div>}</section><aside className="space-y-5"><section className="rounded-xl border border-border bg-card p-5 shadow-xs"><div className="mb-5"><h2 className="text-sm font-extrabold">Brand colors</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Used in your tenant-facing documents and workspace identity.</p></div><div className="space-y-4"><ColorField label="Primary color" value={String(current?.primaryColor ?? '#d84a3f')} onChange={(value) => setValue('primaryColor', value)} /><ColorField label="Secondary color" value={String(current?.secondaryColor ?? '#1f2937')} onChange={(value) => setValue('secondaryColor', value)} /></div><div className="mt-6 overflow-hidden rounded-xl border border-border"><div className="h-14 bg-primary" /><div className="flex items-center gap-3 bg-card p-3"><LogoMark compact /><div className="text-[11px] font-bold">Document preview</div></div></div></section><section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section></aside></form>}</div>;
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="flex items-center justify-between gap-4"><span className="text-[12px] font-semibold">{label}</span><div className="flex items-center gap-2 rounded-lg border border-input bg-background p-1.5"><input type="color" value={value.startsWith('#') ? value : '#d84a3f'} onChange={(event) => onChange(event.target.value)} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0" /><input value={value} onChange={(event) => onChange(event.target.value)} className="w-20 bg-transparent px-1 font-mono text-[11px] uppercase outline-none" aria-label={label} /></div></label>;
+}
+
+function LoginPage() {
+  const [, setLocation] = useLocation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
+  const submit = (event: FormEvent) => { event.preventDefault(); setSubmitted(true); setTimeout(() => setLocation('/'), 350); };
+  return <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]"><div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex"><LogoMark /><div className="max-w-md"><div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div><h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">Keep the<br /><span className="text-primary">whole yard</span><br />in view.</h1><p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p></div><div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>RB / 01</span><span>Built for the floor</span></div></div><div className="flex flex-1 items-center justify-center p-5 sm:p-10"><div className="w-full max-w-[390px] rb-enter"><div className="mb-10 lg:hidden"><LogoMark compact={false} /></div><div className="mb-8"><div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div><h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to RedBrick</h2><p className="mt-2 text-[13px] leading-6 text-muted-foreground">Your workspace is waiting. Pick up where you left off.</p></div><form onSubmit={submit} className="space-y-4"><Field label="Work email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" /><Field label="Password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" /><div className="flex justify-end"><button type="button" onClick={() => setForgotSent(true)} className="text-[11px] font-bold text-primary hover:underline" data-testid="button-forgot-password">Forgot password?</button></div>{forgotSent && <div className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] leading-5 text-accent" data-testid="status-password-reset">Ask your workspace administrator to reset your access.</div>}<Button type="submit" className="mt-2 h-11 w-full" disabled={submitted} data-testid="button-sign-in">{submitted ? 'Opening workspace…' : 'Sign in'}<ArrowUpRight className="h-4 w-4" /></Button></form><div className="my-7 flex items-center gap-3"><div className="h-px flex-1 bg-border" /><span className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">New tenant</span><div className="h-px flex-1 bg-border" /></div><button onClick={() => setLocation('/onboarding')} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border bg-card text-[12px] font-bold transition-colors hover:bg-muted" data-testid="button-start-onboarding">Set up a workspace <ChevronRight className="h-3.5 w-3.5" /></button><p className="mt-8 text-center text-[10px] leading-5 text-muted-foreground">By signing in, you agree to RedBrick's operating terms.</p></div></div></div>;
+}
+
+function OnboardingPage() {
+  const [, setLocation] = useLocation();
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState({ tradingName: '', legalName: '', currency: 'USD', timezone: 'America/New_York' });
+  const submit = (event: FormEvent) => { event.preventDefault(); if (step < 2) setStep(2); else { localStorage.setItem('redbrick-onboarding-complete', 'true'); setLocation('/'); } };
+  return <div className="rb-noise min-h-[100dvh] bg-[#e9e3d8]"><header className="flex items-center justify-between px-5 py-5 sm:px-10"><LogoMark compact={false} /><Link href="/login" className="text-[11px] font-bold text-muted-foreground hover:text-foreground" data-testid="link-back-login">Back to sign in</Link></header><main className="mx-auto flex max-w-[1060px] flex-col gap-12 px-5 py-10 md:flex-row md:items-start md:gap-24 md:py-20"><div className="max-w-sm md:pt-10"><div className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">First, your operating home</div><h1 className="mt-5 text-[44px] font-extrabold leading-[.98] tracking-[-0.075em] sm:text-[58px]">Make room<br />for <span className="text-primary">clarity.</span></h1><p className="mt-6 text-sm leading-6 text-muted-foreground">Set up the basics once. RedBrick will keep your day-to-day inventory work anchored to this tenant.</p><div className="mt-10 space-y-4"><ProgressStep number="01" label="Business identity" active={step === 1} complete={step > 1} /><ProgressStep number="02" label="Operating defaults" active={step === 2} complete={false} /></div></div><div className="w-full max-w-[480px] rounded-2xl border border-border bg-card p-6 shadow-md sm:p-8"><div className="mb-7 flex items-center justify-between"><div><div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Step {step} of 2</div><h2 className="mt-2 text-xl font-extrabold tracking-[-0.04em]">{step === 1 ? 'Tell us about the business' : 'Set the operating rhythm'}</h2></div><div className="font-mono text-[11px] font-medium text-primary">0{step}</div></div><form onSubmit={submit} className="space-y-4">{step === 1 ? <><Field label="Trading name" required value={form.tradingName} onChange={(event) => setForm({ ...form, tradingName: event.target.value })} placeholder="RedBrick Supply Co." data-testid="input-onboarding-trading-name" /><Field label="Legal name" required value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} placeholder="RedBrick Supply Company LLC" data-testid="input-onboarding-legal-name" /></> : <><label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Currency</span><select value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary" data-testid="select-onboarding-currency"><option value="USD">USD — US dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound sterling</option></select></label><label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Timezone</span><select value={form.timezone} onChange={(event) => setForm({ ...form, timezone: event.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary" data-testid="select-onboarding-timezone"><option value="America/New_York">Eastern Time</option><option value="America/Chicago">Central Time</option><option value="America/Denver">Mountain Time</option><option value="America/Los_Angeles">Pacific Time</option><option value="Europe/London">London</option></select></label><div className="rounded-lg border border-accent/20 bg-accent/5 p-3 text-[11px] leading-5 text-accent">You can refine tenant details, colors, and invoice defaults later in Settings.</div></> }<div className="flex justify-between gap-2 pt-5">{step === 2 ? <Button type="button" variant="ghost" onClick={() => setStep(1)} data-testid="button-onboarding-back">Back</Button> : <span /> }<Button type="submit" disabled={step === 1 && (!form.tradingName || !form.legalName)} data-testid="button-onboarding-next">{step === 1 ? 'Continue' : 'Enter workspace'} <ChevronRight className="h-3.5 w-3.5" /></Button></div></form></div></main></div>;
+}
+
+function ProgressStep({ number, label, active, complete }: { number: string; label: string; active: boolean; complete: boolean }) {
+  return <div className={`flex items-center gap-3 text-[12px] ${active ? 'font-bold text-foreground' : 'text-muted-foreground'}`}><div className={`grid h-7 w-7 place-items-center rounded-full font-mono text-[10px] ${complete ? 'bg-accent text-accent-foreground' : active ? 'bg-primary text-primary-foreground' : 'border border-border bg-card'}`}>{complete ? <Check className="h-3.5 w-3.5" /> : number}</div>{label}</div>;
+}
+
+function ShellRoute({ children }: { children: ReactNode }) {
+  return <AppShell>{children}</AppShell>;
+}
+
+function Router() {
+  return <Switch><Route path="/login" component={LoginPage} /><Route path="/onboarding" component={OnboardingPage} /><Route path="/" component={() => <ShellRoute><DashboardPage /></ShellRoute>} /><Route path="/customers" component={() => <ShellRoute><CustomersPage /></ShellRoute>} /><Route path="/products" component={() => <ShellRoute><ProductsPage /></ShellRoute>} /><Route path="/warehouses" component={() => <ShellRoute><WarehousesPage /></ShellRoute>} /><Route path="/inventory" component={() => <ShellRoute><InventoryPage /></ShellRoute>} /><Route path="/invoices" component={() => <ShellRoute><InvoicesPage /></ShellRoute>} /><Route path="/payments" component={() => <ShellRoute><PaymentsPage /></ShellRoute>} /><Route path="/returns" component={() => <ShellRoute><ReturnsPage /></ShellRoute>} /><Route path="/writeoffs" component={() => <ShellRoute><WriteoffsPage /></ShellRoute>} /><Route path="/promotions" component={() => <ShellRoute><PromotionsPage /></ShellRoute>} /><Route path="/reports" component={() => <ShellRoute><ReportsPage /></ShellRoute>} /><Route path="/settings" component={() => <ShellRoute><SettingsPage /></ShellRoute>} /><Route component={NotFound} /></Switch>;
+}
+
+function App() {
+  return <QueryClientProvider client={queryClient}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter></QueryClientProvider>;
+}
+
+export default App;

@@ -3,20 +3,24 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Phase 0 contract for the RedBrick multi-tenant inventory SaaS.
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
+  - name: tenant
+  - name: dashboard
+  - name: customers
+  - name: products
+  - name: warehouses
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +28,174 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /tenant/context:
+    get:
+      operationId: getTenantContext
+      tags: [tenant]
+      summary: Get the active tenant context
+      responses:
+        "200":
+          description: Active tenant context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantContext"
+
+  /tenant/settings:
+    get:
+      operationId: getTenantSettings
+      tags: [tenant]
+      summary: Get tenant settings
+      responses:
+        "200":
+          description: Tenant settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSettings"
+    patch:
+      operationId: updateTenantSettings
+      tags: [tenant]
+      summary: Update tenant settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantSettingsUpdate"
+      responses:
+        "200":
+          description: Updated tenant settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantSettings"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard KPIs
+      responses:
+        "200":
+          description: Dashboard KPI summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags: [dashboard]
+      summary: Get recent tenant activity
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  /customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List customers
+      responses:
+        "200":
+          description: Tenant customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Create a customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInput"
+      responses:
+        "201":
+          description: Created customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+
+  /products:
+    get:
+      operationId: listProducts
+      tags: [products]
+      summary: List products
+      responses:
+        "200":
+          description: Tenant products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Product"
+    post:
+      operationId: createProduct
+      tags: [products]
+      summary: Create a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductInput"
+      responses:
+        "201":
+          description: Created product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+
+  /warehouses:
+    get:
+      operationId: listWarehouses
+      tags: [warehouses]
+      summary: List warehouses
+      responses:
+        "200":
+          description: Tenant warehouses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Warehouse"
+    post:
+      operationId: createWarehouse
+      tags: [warehouses]
+      summary: Create a warehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarehouseInput"
+      responses:
+        "201":
+          description: Created warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +203,340 @@ components:
       properties:
         status:
           type: string
+      required: [status]
+
+    TenantContext:
+      type: object
+      properties:
+        id:
+          type: string
+        legalName:
+          type: string
+        tradingName:
+          type: string
+        shortCode:
+          type: string
+        currency:
+          type: string
+        timezone:
+          type: string
+        logoUrl:
+          type: ["string", "null"]
+        primaryColor:
+          type: string
+        activeModules:
+          type: array
+          items:
+            type: string
+        currentUser:
+          $ref: "#/components/schemas/CurrentUser"
       required:
+        - id
+        - legalName
+        - tradingName
+        - shortCode
+        - currency
+        - timezone
+        - logoUrl
+        - primaryColor
+        - activeModules
+        - currentUser
+
+    CurrentUser:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+      required: [id, name, email, role, permissions]
+
+    TenantSettings:
+      type: object
+      properties:
+        id:
+          type: string
+        tenantId:
+          type: string
+        legalName:
+          type: string
+        tradingName:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        currency:
+          type: string
+        timezone:
+          type: string
+        invoicePrefix:
+          type: string
+        defaultPaymentTerms:
+          type: integer
+        defaultWarehouseId:
+          type: ["string", "null"]
+        primaryColor:
+          type: string
+        secondaryColor:
+          type: string
+        negativeInventoryEnabled:
+          type: boolean
+      required:
+        - id
+        - tenantId
+        - legalName
+        - tradingName
+        - address
+        - phone
+        - email
+        - currency
+        - timezone
+        - invoicePrefix
+        - defaultPaymentTerms
+        - defaultWarehouseId
+        - primaryColor
+        - secondaryColor
+        - negativeInventoryEnabled
+
+    TenantSettingsUpdate:
+      type: object
+      properties:
+        tradingName:
+          type: string
+          minLength: 1
+        address:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        invoicePrefix:
+          type: string
+          minLength: 1
+        defaultPaymentTerms:
+          type: integer
+          minimum: 0
+        primaryColor:
+          type: string
+        secondaryColor:
+          type: string
+        negativeInventoryEnabled:
+          type: boolean
+
+    DashboardSummary:
+      type: object
+      properties:
+        todaySales:
+          type: number
+        monthlySales:
+          type: number
+        outstandingReceivables:
+          type: number
+        overdueReceivables:
+          type: number
+        inventoryValue:
+          type: number
+        lowStockItems:
+          type: integer
+        topProduct:
+          type: string
+        activeCustomers:
+          type: integer
+      required:
+        - todaySales
+        - monthlySales
+        - outstandingReceivables
+        - overdueReceivables
+        - inventoryValue
+        - lowStockItems
+        - topProduct
+        - activeCustomers
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [invoice, payment, stock, return, writeoff, promotion, setting]
+        title:
+          type: string
+        description:
+          type: string
+        amount:
+          type: ["number", "null"]
+        occurredAt:
+          type: string
+          format: date-time
+        actor:
+          type: string
+      required: [id, type, title, description, amount, occurredAt, actor]
+
+    Customer:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        outstandingBalance:
+          type: number
+        status:
+          type: string
+          enum: [active, inactive]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - code
+        - name
+        - category
+        - phone
+        - email
+        - outstandingBalance
+        - status
+        - createdAt
+
+    CustomerInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        category:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive]
+      required: [code, name, category, phone, email]
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+        sku:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        unit:
+          type: string
+        sellingPrice:
+          type: number
+        stockOnHand:
+          type: number
+        reorderLevel:
+          type: number
+        status:
+          type: string
+          enum: [active, inactive]
+      required:
+        - id
+        - sku
+        - name
+        - category
+        - unit
+        - sellingPrice
+        - stockOnHand
+        - reorderLevel
         - status
 
+    ProductInput:
+      type: object
+      properties:
+        sku:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        category:
+          type: string
+        unit:
+          type: string
+        sellingPrice:
+          type: number
+          minimum: 0
+        reorderLevel:
+          type: number
+          minimum: 0
+        status:
+          type: string
+          enum: [active, inactive]
+      required: [sku, name, category, unit, sellingPrice, reorderLevel]
+
+    Warehouse:
+      type: object
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        location:
+          type: string
+        supervisor:
+          type: string
+        stockValue:
+          type: number
+        active:
+          type: boolean
+        isDefault:
+          type: boolean
+      required:
+        - id
+        - code
+        - name
+        - location
+        - supervisor
+        - stockValue
+        - active
+        - isDefault
+
+    WarehouseInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        location:
+          type: string
+        supervisor:
+          type: string
+        isDefault:
+          type: boolean
+      required: [code, name, location, supervisor]
