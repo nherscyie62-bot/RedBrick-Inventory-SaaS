@@ -483,10 +483,10 @@ function DashboardPage() {
               <InventoryStatus products={products.data ?? []} />
             </div>
             <div className="space-y-4">
+              <QuickActions />
               <RecentActivityPanel activity={activity.data ?? []} currency={currency} loading={activity.isLoading} />
               <InvoiceDuePanel invoices={recentInvoices} currency={currency} />
             </div>
-            <QuickActions />
           </div>
         </>
       )}
