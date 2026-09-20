@@ -21,6 +21,7 @@ import {
 const router: IRouter = Router();
 
 router.get("/tenant/context", async (_req, res): Promise<void> => {
+  const profileId = res.locals.profileId ?? REDBRICK_PROFILE_ID;
   const [tenant, profile] = await Promise.all([
     db
       .select()
@@ -30,7 +31,7 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
     db
       .select()
       .from(profilesTable)
-      .where(eq(profilesTable.id, REDBRICK_PROFILE_ID))
+      .where(eq(profilesTable.id, profileId))
       .limit(1),
   ]);
 

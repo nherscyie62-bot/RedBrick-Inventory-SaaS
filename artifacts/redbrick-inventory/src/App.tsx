@@ -1,5 +1,8 @@
 import { useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk } from '@clerk/react';
+import { publishableKeyFromHost } from '@clerk/react/internal';
+import { shadcn } from '@clerk/themes';
 import {
   Activity,
   AlertCircle,
@@ -56,18 +59,78 @@ import {
   useListWarehouses,
   useUpdateTenantSettings,
 } from '@workspace/api-client-react';
-import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
+import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+if (!clerkPubKey) {
+  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in environment');
+}
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: '#B8402D',
+    colorForeground: '#1D2533',
+    colorMutedForeground: '#667085',
+    colorDanger: '#B42318',
+    colorBackground: '#F8F4EE',
+    colorInput: '#FFFFFF',
+    colorInputForeground: '#1D2533',
+    colorNeutral: '#D9D2C8',
+    fontFamily: 'Manrope, sans-serif',
+    borderRadius: '0.65rem',
+  },
+  elements: {
+    rootBox: 'w-full flex justify-center',
+    cardBox: 'bg-[#F8F4EE] rounded-2xl w-[440px] max-w-full overflow-hidden',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: '!text-[#1D2533] !font-extrabold',
+    headerSubtitle: '!text-[#667085]',
+    socialButtonsBlockButtonText: '!text-[#1D2533]',
+    formFieldLabel: '!text-[#1D2533]',
+    footerActionLink: '!text-[#B8402D] !font-bold',
+    footerActionText: '!text-[#667085]',
+    dividerText: '!text-[#667085]',
+    identityPreviewEditButton: '!text-[#B8402D]',
+    formFieldSuccessText: '!text-[#16806A]',
+    alertText: '!text-[#B42318]',
+    logoBox: 'mb-4',
+    logoImage: 'max-h-10',
+    socialButtonsBlockButton: '!border-[#D9D2C8] !bg-white',
+    formButtonPrimary: '!bg-[#B8402D] hover:!bg-[#9F3527]',
+    formFieldInput: '!border-[#D9D2C8] !bg-white',
+    footerAction: '!bg-transparent',
+    dividerLine: '!bg-[#D9D2C8]',
+    alert: '!border-[#F1C8C4] !bg-[#FFF4F2]',
+    otpCodeFieldInput: '!border-[#D9D2C8]',
+    formFieldRow: 'mb-4',
+    main: 'gap-5',
+  },
+};
+
 const navGroups = [
   {
     label: 'Operate',
     items: [
-      { href: '/', label: 'Overview', icon: LayoutDashboard },
+      { href: '/workspace', label: 'Overview', icon: LayoutDashboard },
       { href: '/inventory', label: 'Inventory', icon: Boxes },
       { href: '/invoices', label: 'Invoices', icon: FileText },
       { href: '/payments', label: 'Payments', icon: CreditCard },
@@ -222,6 +285,7 @@ function Modal({
 
 function AppShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
+  const { signOut } = useClerk();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
@@ -292,7 +356,7 @@ function AppShell({ children }: { children: ReactNode }) {
           <Link href="/settings" onClick={closeMobile} data-testid="link-nav-settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold ${location === '/settings' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
             <Settings className="h-4 w-4" /> Settings
           </Link>
-          <button onClick={() => setLocation('/login')} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <button onClick={() => void signOut({ redirectUrl: basePath || '/' })} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
             <ArrowUpRight className="h-4 w-4 rotate-180" /> Sign out
           </button>
           <div className="mt-3 flex items-center gap-2.5 px-3 pt-2">
@@ -313,8 +377,14 @@ function AppShell({ children }: { children: ReactNode }) {
             <div className="hidden items-center gap-2 text-[11px] text-muted-foreground sm:flex">
               <span className="font-mono uppercase tracking-[0.12em] text-muted-foreground/60">Workspace</span>
               <ChevronRight className="h-3 w-3" />
-              <span className="font-semibold text-foreground">{location === '/' ? 'Overview' : location.slice(1).replace('-', ' ')}</span>
+              <span className="font-semibold text-foreground">{location === '/workspace' ? 'Overview' : location.slice(1).replace('-', ' ')}</span>
             </div>
+          </div>
+          <div className="hidden flex-1 justify-center px-6 lg:flex">
+            <label className="relative w-full max-w-[290px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
+              <input type="search" placeholder="Search invoices, customers, products..." className="h-9 w-full rounded-full border border-border bg-card pl-9 pr-3 text-[10px] outline-none placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/10" aria-label="Global search" data-testid="input-global-search" />
+            </label>
           </div>
           <div className="flex items-center gap-2.5">
             <div className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold sm:flex ${health.isError ? 'border-destructive/20 bg-destructive/5 text-destructive' : 'border-accent/20 bg-accent/5 text-accent'}`}>
@@ -352,73 +422,113 @@ function MetricCard({ label, value, detail, icon: Icon, tone = 'red', loading = 
 function DashboardPage() {
   const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
+  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const queryClient = useQueryClient();
   const currency = tenant.data?.currency ?? 'USD';
-  const loading = summary.isLoading;
   const data = summary.data;
+  const recentInvoices = activity.data?.filter((item) => item.type === 'invoice').slice(0, 4) ?? [];
+  const paidInvoices = activity.data?.filter((item) => item.type === 'payment').length ?? 0;
+  const chartBars = useMemo(() => {
+    const now = new Date();
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(now);
+      date.setDate(now.getDate() - (6 - index));
+      return date;
+    });
+    return days.map((date) => {
+      const total = (activity.data ?? [])
+        .filter((item) => item.type === 'invoice')
+        .filter((item) => new Date(item.occurredAt).toDateString() === date.toDateString())
+        .reduce((sum, item) => sum + (item.amount ?? 0), 0);
+      return { label: date.toLocaleDateString('en', { month: 'short', day: 'numeric' }), total };
+    });
+  }, [activity.data]);
+  const chartMax = Math.max(...chartBars.map((bar) => bar.total), 1);
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+  };
+
   return (
     <div className="rb-enter">
-      <PageHeader
-        eyebrow="Monday · operations brief"
-        title={`Good morning${tenant.data?.currentUser?.name ? `, ${tenant.data.currentUser.name.split(' ')[0]}` : ''}.`}
-        description="Here is the pulse of your inventory, sales, and collections across the workspace."
-        action={<Button variant="secondary" onClick={() => { queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() }); queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() }); }} data-testid="button-refresh-dashboard"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>}
-      />
-      {summary.isError ? <QueryError message="Dashboard data is temporarily unavailable." /> : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Sales today" value={formatMoney(data?.todaySales, currency)} detail="vs. same day last week" icon={CircleDollarSign} tone="red" loading={loading} />
-            <MetricCard label="Month to date" value={formatMoney(data?.monthlySales, currency)} detail="Current trading period" icon={BarChart3} tone="amber" loading={loading} />
-            <MetricCard label="Receivables" value={formatMoney(data?.outstandingReceivables, currency)} detail={data?.overdueReceivables ? `${formatMoney(data.overdueReceivables, currency)} overdue` : 'Nothing overdue'} icon={CreditCard} tone="teal" loading={loading} />
-            <MetricCard label="Inventory value" value={formatMoney(data?.inventoryValue, currency)} detail={data?.lowStockItems ? `${data.lowStockItems} items need attention` : 'Stock levels look healthy'} icon={Boxes} tone="navy" loading={loading} />
+      <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-3">
+          <div className="mt-1 grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-primary"><CircleDollarSign className="h-5 w-5" /></div>
+          <div>
+            <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground">Workspace / Overview</div>
+            <h1 className="mt-1 text-[23px] font-extrabold tracking-[-0.06em] sm:text-[27px]">Good morning{tenant.data?.currentUser?.name ? `, ${tenant.data.currentUser.name.split(' ')[0]}` : ''}!</h1>
+            <p className="mt-1 text-[11px] text-muted-foreground">Here’s what’s happening with your business today.</p>
           </div>
-          <div className="mt-5 grid gap-5 xl:grid-cols-[1.25fr_.75fr]">
-            <section className="rounded-xl border border-border bg-card shadow-xs">
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <div>
-                  <h2 className="text-sm font-extrabold tracking-[-0.02em]">Latest activity</h2>
-                  <p className="mt-1 text-[11px] text-muted-foreground">A real-time trail of what is moving in your workspace.</p>
-                </div>
-                <Link href="/reports" className="flex items-center gap-1 text-[11px] font-bold text-primary hover:underline" data-testid="link-view-activity">View reports <ChevronRight className="h-3 w-3" /></Link>
-              </div>
-              <div className="divide-y divide-border">
-                {activity.isLoading && [1, 2, 3, 4].map((item) => <div key={item} className="flex gap-3 px-5 py-4"><Skeleton className="h-8 w-8 rounded-lg" /><div className="flex-1"><Skeleton className="h-3 w-2/5" /><Skeleton className="mt-2 h-2.5 w-3/5" /></div></div>)}
-                {activity.isError && <div className="p-5"><QueryError message="Recent activity could not be loaded." /></div>}
-                {!activity.isLoading && !activity.isError && (activity.data?.length ?? 0) === 0 && <div className="px-5 py-12 text-center"><Activity className="mx-auto h-7 w-7 text-muted-foreground/40" /><p className="mt-3 text-sm font-semibold">No activity yet</p><p className="mt-1 text-xs text-muted-foreground">Actions from your team will appear here.</p></div>}
-                {activity.data?.slice(0, 6).map((item) => <ActivityRow key={item.id} item={item} currency={currency} />)}
-              </div>
-            </section>
-            <div className="space-y-5">
-              <section className="overflow-hidden rounded-xl border border-[#333f54] bg-sidebar text-sidebar-foreground shadow-sm">
-                <div className="relative p-5">
-                  <div className="absolute right-0 top-0 h-28 w-28 rounded-full bg-primary/20 blur-2xl" />
-                  <div className="relative font-mono text-[10px] uppercase tracking-[0.18em] text-[#f6b24c]">Your strongest signal</div>
-                  <div className="relative mt-7 text-[12px] text-sidebar-foreground/55">Top product this period</div>
-                  <div className="relative mt-1 truncate text-[22px] font-extrabold tracking-[-0.05em]" data-testid="text-top-product">{data?.topProduct ?? (loading ? 'Loading' : 'No product data')}</div>
-                  <div className="relative mt-5 flex items-end justify-between">
-                    <div className="h-8 w-28"><Sparkline /></div>
-                    <div className="font-mono text-[10px] text-sidebar-foreground/45">last 30 days</div>
-                  </div>
-                </div>
-              </section>
-              <section className="rounded-xl border border-border bg-card p-5 shadow-xs">
-                <div className="flex items-start justify-between">
-                  <div><h2 className="text-sm font-extrabold">Needs attention</h2><p className="mt-1 text-[11px] text-muted-foreground">Small moves before they become blockers.</p></div>
-                  <AlertCircle className="h-4 w-4 text-[#b87826]" />
-                </div>
-                <div className="mt-4 space-y-2.5">
-                  <AttentionItem count={data?.lowStockItems ?? 0} label="items below reorder level" href="/inventory" />
-                  <AttentionItem count={data?.overdueReceivables ? 1 : 0} label="receivable accounts overdue" href="/payments" />
-                  <AttentionItem count={data?.activeCustomers ?? 0} label="active customers in your book" href="/customers" quiet />
-                </div>
-              </section>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={refresh} data-testid="button-refresh-dashboard"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
+          <div className="hidden items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11px] font-semibold sm:flex"><Clock3 className="h-3.5 w-3.5 text-primary" /> Today <ChevronDown className="h-3 w-3 text-muted-foreground" /></div>
+        </div>
+      </div>
+      {summary.isError || activity.isError || products.isError ? <QueryError message="Dashboard data is temporarily unavailable." /> : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+            <DashboardKpiCard label="Total Sales" value={formatMoney(data?.monthlySales, currency)} detail="This month" icon={CircleDollarSign} tone="red" loading={summary.isLoading} />
+            <DashboardKpiCard label="Outstanding Receivables" value={formatMoney(data?.outstandingReceivables, currency)} detail="Total due" icon={Users} tone="violet" loading={summary.isLoading} />
+            <DashboardKpiCard label="Overdue Invoices" value={formatMoney(data?.overdueReceivables, currency)} detail="Past due" icon={AlertCircle} tone="rose" loading={summary.isLoading} />
+            <DashboardKpiCard label="Inventory Value" value={formatMoney(data?.inventoryValue, currency)} detail="Cost value" icon={Boxes} tone="green" loading={summary.isLoading} />
+            <DashboardKpiCard label="Low Stock Items" value={String(data?.lowStockItems ?? 0)} detail="Below reorder level" icon={AlertCircle} tone="amber" loading={summary.isLoading} />
+            <DashboardKpiCard label="Paid Invoices" value={String(paidInvoices)} detail="This month" icon={FileText} tone="blue" loading={activity.isLoading} />
+          </div>
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
+            <div className="space-y-4">
+              <SalesOverview bars={chartBars} max={chartMax} currency={currency} />
+              <InventoryStatus products={products.data ?? []} />
             </div>
+            <div className="space-y-4">
+              <RecentActivityPanel activity={activity.data ?? []} currency={currency} loading={activity.isLoading} />
+              <InvoiceDuePanel invoices={recentInvoices} currency={currency} />
+            </div>
+            <QuickActions />
           </div>
         </>
       )}
     </div>
   );
+}
+
+function DashboardKpiCard({ label, value, detail, icon: Icon, tone, loading }: { label: string; value: string; detail: string; icon: typeof Activity; tone: 'red' | 'violet' | 'rose' | 'green' | 'amber' | 'blue'; loading: boolean }) {
+  const styles = {
+    red: 'bg-primary/10 text-primary',
+    violet: 'bg-violet-100 text-violet-600',
+    rose: 'bg-rose-100 text-rose-600',
+    green: 'bg-emerald-100 text-emerald-600',
+    amber: 'bg-amber-100 text-amber-600',
+    blue: 'bg-blue-100 text-blue-600',
+  };
+  return <div className="min-w-0 rounded-xl border border-border bg-card p-3.5 shadow-xs"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate text-[10px] font-bold text-muted-foreground">{label}</div>{loading ? <Skeleton className="mt-3 h-6 w-20" /> : <div className="mt-3 truncate text-[18px] font-extrabold tracking-[-0.06em]" data-testid={`text-kpi-${label.toLowerCase().replace(/\s+/g, '-')}`}>{value}</div>}<div className="mt-1 truncate text-[9px] text-muted-foreground">{detail}</div></div><div className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${styles[tone]}`}><Icon className="h-4 w-4" /></div></div></div>;
+}
+
+function DashboardPanel({ title, subtitle, action, children, className = '' }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return <section className={`rounded-xl border border-border bg-card shadow-xs ${className}`}><div className="flex items-center justify-between border-b border-border px-4 py-3.5"><div><h2 className="text-[13px] font-extrabold tracking-[-0.02em]">{title}</h2>{subtitle && <p className="mt-1 text-[10px] text-muted-foreground">{subtitle}</p>}</div>{action}</div>{children}</section>;
+}
+
+function SalesOverview({ bars, max, currency }: { bars: { label: string; total: number }[]; max: number; currency: string }) {
+  return <DashboardPanel title="Sales Overview" subtitle="Last 7 days" action={<Link href="/reports" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}><div className="px-4 pb-4 pt-3"><div className="mb-2 flex items-center justify-end gap-4 text-[9px] text-muted-foreground"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Sales</span><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" />Cost</span></div><div className="relative h-[150px]"><div className="absolute inset-0 flex flex-col justify-between text-[9px] text-muted-foreground/70"><span>{formatMoney(max, currency)}</span><span>{formatMoney(max * .66, currency)}</span><span>{formatMoney(max * .33, currency)}</span><span>0</span></div><div className="absolute inset-0 left-12 flex flex-col justify-between"><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-border" /></div><div className="absolute inset-x-0 bottom-0 left-12 top-1 flex items-end justify-around gap-2">{bars.map((bar, index) => <div key={bar.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-3 rounded-t bg-primary transition-all" style={{ height: `${Math.max((bar.total / max) * 100, 5)}%` }} title={`${bar.label}: ${formatMoney(bar.total, currency)}`} /><div className="w-3 rounded-t bg-slate-300" style={{ height: `${Math.max((bar.total / max) * 70, 4)}%` }} aria-hidden="true" /></div>)}</div></div><div className="ml-12 mt-2 flex justify-around text-[9px] text-muted-foreground">{bars.map((bar) => <span key={bar.label}>{bar.label}</span>)}</div></div></DashboardPanel>;
+}
+
+function InventoryStatus({ products }: { products: { id: string; name: string; sku: string; stockOnHand: number; reorderLevel: number }[] }) {
+  return <DashboardPanel title="Inventory Status" subtitle="Items that need a quick read" action={<Link href="/inventory" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr className="border-b border-border bg-muted/35 font-mono text-[8px] uppercase tracking-[0.12em] text-muted-foreground"><th className="px-4 py-2.5 font-medium">Product</th><th className="px-3 py-2.5 font-medium">Current stock</th><th className="px-3 py-2.5 font-medium">Reorder level</th><th className="px-4 py-2.5 font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{products.slice(0, 5).map((product) => { const low = product.stockOnHand <= product.reorderLevel; return <tr key={product.id} className="text-[10px]"><td className="px-4 py-2.5"><div className="font-semibold">{product.name}</div><div className="mt-0.5 font-mono text-[8px] text-muted-foreground">{product.sku}</div></td><td className="px-3 py-2.5 font-mono">{product.stockOnHand}</td><td className="px-3 py-2.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-4 py-2.5"><span className={`rounded-full px-2 py-1 text-[8px] font-bold ${low ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{low ? 'Low stock' : 'In stock'}</span></td></tr>; })}{products.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-[11px] text-muted-foreground">No products in this workspace yet.</td></tr>}</tbody></table></div></DashboardPanel>;
+}
+
+function RecentActivityPanel({ activity, currency, loading }: { activity: { id: string; type: string; title: string; description: string; amount: number | null; occurredAt: string; actor: string }[]; currency: string; loading: boolean }) {
+  return <DashboardPanel title="Recent Activity" action={<Link href="/reports" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}><div className="divide-y divide-border">{loading && [1, 2, 3, 4].map((item) => <div key={item} className="flex gap-3 px-4 py-3"><Skeleton className="h-7 w-7 rounded-lg" /><Skeleton className="h-7 flex-1" /></div>)}{!loading && activity.slice(0, 4).map((item) => <ActivityRow key={item.id} item={item} currency={currency} />)}{!loading && activity.length === 0 && <div className="px-4 py-8 text-center text-[11px] text-muted-foreground">No activity yet.</div>}</div></DashboardPanel>;
+}
+
+function InvoiceDuePanel({ invoices, currency }: { invoices: { id: string; title: string; description: string; amount: number | null; occurredAt: string }[]; currency: string }) {
+  return <DashboardPanel title="Due & Overdue Invoices" action={<Link href="/invoices" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}><div className="divide-y divide-border">{invoices.map((invoice, index) => <div key={invoice.id} className="flex items-center gap-2.5 px-4 py-3"><div className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${index === 0 ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'}`}><FileText className="h-3.5 w-3.5" /></div><div className="min-w-0 flex-1"><div className="truncate text-[10px] font-bold">{invoice.title}</div><div className="mt-0.5 truncate text-[9px] text-muted-foreground">{invoice.description}</div></div><div className="shrink-0 text-right"><div className={`font-mono text-[9px] font-bold ${index === 0 ? 'text-rose-600' : 'text-amber-700'}`}>{index === 0 ? 'Overdue' : 'Due soon'}</div><div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{formatMoney(invoice.amount, currency)}</div></div></div>)}{invoices.length === 0 && <div className="px-4 py-8 text-center text-[11px] text-muted-foreground">No invoice activity yet.</div>}</div></DashboardPanel>;
+}
+
+function QuickActions() {
+  const actions = [{ href: '/invoices', label: 'New Invoice', icon: FileText, primary: true }, { href: '/customers', label: 'Add Customer', icon: Users }, { href: '/products', label: 'Add Product', icon: Package }, { href: '/payments', label: 'Record Payment', icon: CreditCard }];
+  return <DashboardPanel title="Quick Actions" className="xl:col-start-2 xl:row-start-2"><div className="grid grid-cols-2 gap-2 p-3">{actions.map(({ href, label, icon: Icon, primary }) => <Link key={href} href={href} className={`flex min-h-[62px] flex-col items-center justify-center gap-2 rounded-lg border text-center text-[10px] font-bold transition-colors ${primary ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-card text-foreground hover:bg-muted'}`} data-testid={`quick-action-${label.toLowerCase().replace(/\s+/g, '-')}`}><Icon className="h-4 w-4" />{label}</Link>)}</div><div className="mx-3 mb-3 overflow-hidden rounded-lg border border-primary/15 bg-primary/5 p-3"><div className="flex items-center gap-2 text-[10px] font-bold text-primary"><Boxes className="h-4 w-4" /> Keep your stock in check</div><p className="mt-1 text-[9px] leading-4 text-muted-foreground">Review low stock items before they interrupt sales.</p><Link href="/inventory" className="mt-2 inline-flex items-center gap-1 text-[9px] font-bold text-primary">View stock <ChevronRight className="h-3 w-3" /></Link></div></DashboardPanel>;
 }
 
 function Sparkline() {
@@ -519,6 +629,87 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <label className="flex items-center justify-between gap-4"><span className="text-[12px] font-semibold">{label}</span><div className="flex items-center gap-2 rounded-lg border border-input bg-background p-1.5"><input type="color" value={value.startsWith('#') ? value : '#d84a3f'} onChange={(event) => onChange(event.target.value)} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0" /><input value={value} onChange={(event) => onChange(event.target.value)} className="w-20 bg-transparent px-1 font-mono text-[11px] uppercase outline-none" aria-label={label} /></div></label>;
 }
 
+function LandingPage() {
+  const [, setLocation] = useLocation();
+  return (
+    <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]">
+      <div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
+        <LogoMark />
+        <div className="max-w-md">
+          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div>
+          <h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">
+            Keep the<br /><span className="text-primary">whole yard</span><br />in view.
+          </h1>
+          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">
+            RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.
+          </p>
+        </div>
+        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35">
+          <span>RB / 01</span><span>Built for the floor</span>
+        </div>
+      </div>
+      <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
+        <div className="w-full max-w-[430px] rb-enter">
+          <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
+          <div className="mb-8">
+            <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">RedBrick Operations</div>
+            <h2 className="text-4xl font-extrabold tracking-[-0.07em]">A clearer day<br />starts here.</h2>
+            <p className="mt-4 text-[13px] leading-6 text-muted-foreground">Manage your inventory, sales, receivables, and warehouse work from one tenant-aware workspace.</p>
+          </div>
+          <div className="grid gap-3">
+            <Button className="h-11 w-full" onClick={() => setLocation('/sign-in')} data-testid="button-landing-sign-in">Sign in to your workspace <ArrowUpRight className="h-4 w-4" /></Button>
+            <button onClick={() => setLocation('/sign-up')} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-card text-[12px] font-bold transition-colors hover:bg-muted" data-testid="button-landing-sign-up">Create a workspace <ChevronRight className="h-3.5 w-3.5" /></button>
+          </div>
+          <div className="mt-8 grid gap-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Tenant-scoped by design</div>
+            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Inventory-ledger ready</div>
+            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Built for growing operations teams</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ClerkSignInPage() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+    </div>
+  );
+}
+
+function ClerkSignUpPage() {
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
+      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+    </div>
+  );
+}
+
+function HomeRedirect() {
+  const { isLoaded, isSignedIn } = useAuth();
+  if (!isLoaded) {
+    return <div className="min-h-[100dvh] bg-background" aria-label="Loading RedBrick" />;
+  }
+  return isSignedIn ? <Redirect to="/workspace" /> : <LandingPage />;
+}
+
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { isLoaded, isSignedIn } = useAuth();
+  if (!isLoaded) {
+    return <div className="min-h-[100dvh] bg-background" aria-label="Checking session" />;
+  }
+  if (!isSignedIn) {
+    return <Redirect to="/" />;
+  }
+  return <>{children}</>;
+}
+
+function ProtectedShell({ children }: { children: ReactNode }) {
+  return <ProtectedRoute><AppShell>{children}</AppShell></ProtectedRoute>;
+}
+
 function LoginPage() {
   const [, setLocation] = useLocation();
   const [email, setEmail] = useState('');
@@ -546,11 +737,48 @@ function ShellRoute({ children }: { children: ReactNode }) {
 }
 
 function Router() {
-  return <Switch><Route path="/login" component={LoginPage} /><Route path="/onboarding" component={OnboardingPage} /><Route path="/" component={() => <ShellRoute><DashboardPage /></ShellRoute>} /><Route path="/customers" component={() => <ShellRoute><CustomersPage /></ShellRoute>} /><Route path="/products" component={() => <ShellRoute><ProductsPage /></ShellRoute>} /><Route path="/warehouses" component={() => <ShellRoute><WarehousesPage /></ShellRoute>} /><Route path="/inventory" component={() => <ShellRoute><InventoryPage /></ShellRoute>} /><Route path="/invoices" component={() => <ShellRoute><InvoicesPage /></ShellRoute>} /><Route path="/payments" component={() => <ShellRoute><PaymentsPage /></ShellRoute>} /><Route path="/returns" component={() => <ShellRoute><ReturnsPage /></ShellRoute>} /><Route path="/writeoffs" component={() => <ShellRoute><WriteoffsPage /></ShellRoute>} /><Route path="/promotions" component={() => <ShellRoute><PromotionsPage /></ShellRoute>} /><Route path="/reports" component={() => <ShellRoute><ReportsPage /></ShellRoute>} /><Route path="/settings" component={() => <ShellRoute><SettingsPage /></ShellRoute>} /><Route component={NotFound} /></Switch>;
+  return <Switch>
+    <Route path="/" component={HomeRedirect} />
+    <Route path="/sign-in/*?" component={ClerkSignInPage} />
+    <Route path="/sign-up/*?" component={ClerkSignUpPage} />
+    <Route path="/login" component={() => <Redirect to="/sign-in" />} />
+    <Route path="/onboarding" component={() => <ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
+    <Route path="/workspace" component={() => <ProtectedShell><DashboardPage /></ProtectedShell>} />
+    <Route path="/customers" component={() => <ProtectedShell><CustomersPage /></ProtectedShell>} />
+    <Route path="/products" component={() => <ProtectedShell><ProductsPage /></ProtectedShell>} />
+    <Route path="/warehouses" component={() => <ProtectedShell><WarehousesPage /></ProtectedShell>} />
+    <Route path="/inventory" component={() => <ProtectedShell><InventoryPage /></ProtectedShell>} />
+    <Route path="/invoices" component={() => <ProtectedShell><InvoicesPage /></ProtectedShell>} />
+    <Route path="/payments" component={() => <ProtectedShell><PaymentsPage /></ProtectedShell>} />
+    <Route path="/returns" component={() => <ProtectedShell><ReturnsPage /></ProtectedShell>} />
+    <Route path="/writeoffs" component={() => <ProtectedShell><WriteoffsPage /></ProtectedShell>} />
+    <Route path="/promotions" component={() => <ProtectedShell><PromotionsPage /></ProtectedShell>} />
+    <Route path="/reports" component={() => <ProtectedShell><ReportsPage /></ProtectedShell>} />
+    <Route path="/settings" component={() => <ProtectedShell><SettingsPage /></ProtectedShell>} />
+    <Route component={NotFound} />
+  </Switch>;
 }
 
 function App() {
-  return <QueryClientProvider client={queryClient}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router /></WouterRouter></QueryClientProvider>;
+  return (
+    <WouterRouter base={basePath}>
+      <ClerkProvider
+        publishableKey={clerkPubKey}
+        proxyUrl={clerkProxyUrl}
+        appearance={clerkAppearance}
+        signInUrl={`${basePath}/sign-in`}
+        signUpUrl={`${basePath}/sign-up`}
+        localization={{
+          signIn: { start: { title: 'Welcome back', subtitle: 'Sign in to access your workspace' } },
+          signUp: { start: { title: 'Create your workspace', subtitle: 'Start operating with more clarity' } },
+        }}
+      >
+        <QueryClientProvider client={queryClient}>
+          <Router />
+        </QueryClientProvider>
+      </ClerkProvider>
+    </WouterRouter>
+  );
 }
 
 export default App;

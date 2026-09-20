@@ -75,6 +75,7 @@ export const tenantSettingsTable = pgTable("tenant_settings", {
 
 export const profilesTable = pgTable("profiles", {
   id: uuid("id").primaryKey().defaultRandom(),
+  authProviderId: text("auth_provider_id").unique(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   role: text("role").notNull().default("Tenant Admin"),
