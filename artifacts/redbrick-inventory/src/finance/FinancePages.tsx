@@ -28,8 +28,8 @@ import {
   type TenantSettings,
 } from '@workspace/api-client-react';
 
-const money = (amount: number | null | undefined, currency: string) =>
-  new Intl.NumberFormat('en-GH', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount ?? 0);
+const money = (amount: number | null | undefined, _currency: string) =>
+  new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount ?? 0);
 const dateLabel = (value?: string | null) => value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const today = () => new Date().toISOString().slice(0, 10);
 const inputClass = 'h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10';
@@ -54,7 +54,7 @@ export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string
   const invoice = invoiceQuery.data;
   const customerQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
   const customer = customerQuery.data?.find((item) => item.id === invoice?.customerId);
-  const currency = tenantQuery.data?.currency ?? settingsQuery.data?.currency ?? 'GHS';
+  const currency = 'GHS';
   const printReady = !!invoice && !!tenantQuery.data && !!settingsQuery.data && !!customer &&
     !invoiceQuery.isLoading && !invoiceQuery.isError && !tenantQuery.isLoading && !tenantQuery.isError &&
     !settingsQuery.isLoading && !settingsQuery.isError && !customerQuery.isLoading && !customerQuery.isError;
@@ -118,7 +118,7 @@ export function PaymentsPage() {
     setLocation(value ? `/payments?customerId=${encodeURIComponent(value)}` : '/payments');
   };
   const choose = (id: string) => setCustomer(id);
-  const currency = tenantQuery.data?.currency ?? 'GHS';
+  const currency = 'GHS';
   return <div className="rb-enter">
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="mb-2 font-mono text-[10px] uppercase tracking-[.2em] text-primary">Operate / receivables</div><h1 className="text-[30px] font-extrabold tracking-[-.055em]">Payments & statements</h1><p className="mt-2 max-w-xl text-[13px] leading-6 text-muted-foreground">Record receipts against posted invoices, keep unallocated credits visible, and print a clear customer ledger.</p></div><Button testId="button-record-payment" onClick={() => setRecordOpen(true)}>Record payment</Button></div>
     <section className={`${cardClass} mb-5 p-4 sm:p-5`}><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Account statement</div><div className="mt-1 text-[11px] text-muted-foreground">Choose a customer to inspect a date-bounded ledger and closing balance.</div></div><label className="relative w-full sm:w-[320px]"><Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><select aria-label="Statement customer" value={customerFilter} onChange={(event) => choose(event.target.value)} className={`${inputClass} pl-9`}><option value="">Select customer account</option>{customersQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label></div>

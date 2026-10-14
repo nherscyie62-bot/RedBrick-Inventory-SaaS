@@ -15,6 +15,7 @@ import {
 } from "@workspace/db";
 import {
   REDBRICK_PROFILE_ID,
+  REDBRICK_CURRENCY,
   REDBRICK_TENANT_ID,
 } from "../lib/tenant";
 
@@ -46,7 +47,7 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
       legalName: tenant[0].legalName,
       tradingName: tenant[0].tradingName,
       shortCode: tenant[0].shortCode,
-      currency: tenant[0].currency,
+      currency: REDBRICK_CURRENCY,
       timezone: tenant[0].timezone,
       logoUrl: tenant[0].logoUrl,
       primaryColor: tenant[0].primaryColor,
@@ -90,7 +91,7 @@ router.get("/tenant/settings", async (_req, res): Promise<void> => {
       address: settings[0].address,
       phone: settings[0].phone,
       email: settings[0].email,
-      currency: tenant[0].currency,
+      currency: REDBRICK_CURRENCY,
       timezone: tenant[0].timezone,
       invoicePrefix: settings[0].invoicePrefix,
       defaultPaymentTerms: settings[0].defaultPaymentTerms,
@@ -159,7 +160,7 @@ router.patch("/tenant/settings", async (req, res): Promise<void> => {
       address: updatedSettings.address,
       phone: updatedSettings.phone,
       email: updatedSettings.email,
-      currency: updatedTenant.currency,
+       currency: REDBRICK_CURRENCY,
       timezone: updatedTenant.timezone,
       invoicePrefix: updatedSettings.invoicePrefix,
       defaultPaymentTerms: updatedSettings.defaultPaymentTerms,

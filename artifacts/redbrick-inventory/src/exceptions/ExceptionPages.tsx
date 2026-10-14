@@ -18,7 +18,7 @@ import {
 const panel = 'rounded-xl border border-border bg-card shadow-xs';
 const input = 'h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/10';
 const label = 'mb-1.5 block text-[10px] font-bold uppercase tracking-[.12em] text-muted-foreground';
-const money = (n: number, currency = 'GHS') => new Intl.NumberFormat('en-GH', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+const money = (n: number, _currency = 'GHS') => new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 const dateLabel = (s?: string | null) => s ? new Date(`${s.slice(0, 10)}T00:00:00`).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 const today = () => new Date().toISOString().slice(0, 10);
 const reasons = { wrong_item: 'Wrong item', damaged: 'Damaged', quality_issue: 'Quality issue', customer_changed_mind: 'Customer changed mind', other: 'Other', expired: 'Expired', obsolete: 'Obsolete', missing: 'Missing' };

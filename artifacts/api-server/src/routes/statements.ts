@@ -1,8 +1,8 @@
 import { Router, type IRouter } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { GetCustomerStatementQueryParams, GetCustomerStatementResponse } from "@workspace/api-zod";
-import { customerReturnsTable, customersTable, db, invoicesTable, paymentsTable, tenantsTable } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { customerReturnsTable, customersTable, db, invoicesTable, paymentsTable } from "@workspace/db";
+import { REDBRICK_CURRENCY, REDBRICK_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -19,8 +19,6 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
     const [customer] = await tx.select().from(customersTable)
       .where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, REDBRICK_TENANT_ID))).limit(1);
     if (!customer) return null;
-    const [tenant] = await tx.select({ currency: tenantsTable.currency }).from(tenantsTable)
-      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID)).limit(1);
     const invoices = await tx.select().from(invoicesTable).where(and(
       eq(invoicesTable.tenantId, REDBRICK_TENANT_ID), eq(invoicesTable.customerId, customerId),
       sql`${invoicesTable.status} not in ('draft', 'cancelled')`,
@@ -75,7 +73,7 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
       });
     return {
       customerId, customerName: customer.name, customerCode: customer.code,
-      phone: customer.phone, email: customer.email, currency: tenant.currency,
+      phone: customer.phone, email: customer.email, currency: REDBRICK_CURRENCY,
       fromDate: fromDate ?? null, toDate: toDate ?? null, openingBalance: unitsNumber(opening),
       totalDebits: unitsNumber(debits), totalCredits: unitsNumber(credits),
       closingBalance: unitsNumber(running), currentBalance: unitsNumber(current), entries,

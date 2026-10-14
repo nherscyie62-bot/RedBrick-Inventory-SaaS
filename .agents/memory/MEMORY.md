@@ -1,3 +1,4 @@
 - [Legacy inventory balances](legacy-inventory-balances.md) — old aggregate stock was assigned to the default warehouse; unknown costs remain zero.
 - [Legacy account balances](legacy-account-balances.md) — seeded customer balances carry forward; never invent receipts to reconcile old invoices.
 - [Orval parameter names](orval-parameter-names.md) — mixed path/query operations can cause validator/type export collisions.
+- [Ghana cedi currency policy](ghana-cedi-currency.md) — RedBrick money displays and inputs use GHS throughout.

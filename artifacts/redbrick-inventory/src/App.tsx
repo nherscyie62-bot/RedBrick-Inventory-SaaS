@@ -168,10 +168,10 @@ const navGroups = [
   },
 ];
 
-const formatMoney = (value: number | null | undefined, currency = 'USD') =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value ?? 0);
-const formatMoneyExact = (value: number | null | undefined, currency = 'GHS') =>
-  new Intl.NumberFormat('en-GH', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value ?? 0);
+const formatMoney = (value: number | null | undefined, _currency = 'GHS') =>
+  new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS', maximumFractionDigits: 0 }).format(value ?? 0);
+const formatMoneyExact = (value: number | null | undefined, _currency = 'GHS') =>
+  new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value ?? 0);
 
 const formatDate = (value: string | undefined) =>
   value
@@ -336,7 +336,7 @@ function AppShell({ children }: { children: ReactNode }) {
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 font-mono text-[10px] font-medium text-primary">{context?.shortCode ?? 'RB'}</div>
             <div className="min-w-0">
               <div className="truncate text-[12px] font-bold text-sidebar-foreground">{context?.tradingName ?? 'RedBrick workspace'}</div>
-              <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.1em] text-sidebar-foreground/45">{context?.currency ?? 'USD'} · {context?.timezone ?? 'UTC'}</div>
+              <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.1em] text-sidebar-foreground/45">GHS · {context?.timezone ?? 'UTC'}</div>
             </div>
             <ChevronDown className="ml-auto h-3.5 w-3.5 text-sidebar-foreground/40" />
           </div>
@@ -709,26 +709,48 @@ function ProductsPage() {
       )}
       {open && (
         <Modal title="Add product" description="Add a sellable item to your catalogue." onClose={() => setOpen(false)}>
-          <form onSubmit={submit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="block space-y-1.5" role="group" aria-label="SKU generated automatically">
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">SKU</span>
-                <div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 text-[12px]">
-                  <span className="font-mono font-bold text-primary">SKU-</span>
-                  <span className="ml-1 text-muted-foreground">number assigned on save</span>
-                </div>
-                <p className="text-[10px] leading-4 text-muted-foreground">Generated automatically for this product.</p>
+          <form onSubmit={submit} className="space-y-5">
+            <section aria-labelledby="product-details-heading" className="space-y-3">
+              <div>
+                <h3 id="product-details-heading" className="text-[12px] font-extrabold">Product details</h3>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">Name the item and how you stock it.</p>
               </div>
-              <Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" />
-              <Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit" />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Selling price" type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="12.50" />
-              <Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="block space-y-1.5" role="group" aria-label="SKU generated automatically">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">SKU</span>
+                  <div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 text-[12px]">
+                    <span className="font-mono font-bold text-primary">SKU-</span>
+                    <span className="ml-1 text-muted-foreground">number assigned on save</span>
+                  </div>
+                  <p className="text-[10px] leading-4 text-muted-foreground">Generated automatically.</p>
+                </div>
+                <Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" />
+                <Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit, bag, pallet…" />
+              </div>
+            </section>
+            <section aria-labelledby="product-pricing-heading" className="space-y-3 border-t border-border pt-4">
+              <div>
+                <h3 id="product-pricing-heading" className="text-[12px] font-extrabold">Pricing & stock</h3>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">Prices are recorded in Ghana cedis.</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Selling price <span className="text-primary">(GHS)</span></span>
+                  <div className="flex h-10 overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10">
+                    <span className="flex items-center border-r border-input bg-muted/40 px-3 font-mono text-[11px] font-bold text-primary">GHS</span>
+                    <input type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="0.00" aria-label="Selling price in Ghana cedis" className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/60" />
+                  </div>
+                  <p className="text-[10px] leading-4 text-muted-foreground">Price per {form.unit.trim() || 'unit'}.</p>
+                </label>
+                <div>
+                  <Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" />
+                  <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Alert when stock reaches this quantity.</p>
+                </div>
+              </div>
+            </section>
             {create.isError && <QueryError message="Product could not be created. Check the details and try again." />}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
@@ -815,7 +837,7 @@ function InventoryPage() {
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const create = useCreateInventoryMovement();
   const queryClient = useQueryClient();
-  const currency = tenant.data?.currency ?? 'USD';
+  const currency = tenant.data?.currency ?? 'GHS';
   const [search, setSearch] = useState('');
   const [movementOpen, setMovementOpen] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -922,7 +944,11 @@ function InventoryPage() {
       )}
       {movementOpen && <Modal title="Record stock movement" description="Add a traceable entry to the inventory ledger. Quantity must be positive." onClose={resetMovement}><form onSubmit={submitMovement} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm({ ...form, productId: value })} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouseRows.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
-        <div className="grid gap-4 sm:grid-cols-3"><SelectField label="Movement type" value={form.movementType} onChange={(value) => setForm({ ...form, movementType: value })} options={[{ value: 'opening', label: 'Opening balance' }, { value: 'stock_in', label: 'Stock in' }, { value: 'stock_out', label: 'Stock out' }, { value: 'adjustment', label: 'Adjustment (increase)' }]} required testId="select-movement-type" /><Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" /><Field label="Unit cost" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" /></div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <SelectField label="Movement type" value={form.movementType} onChange={(value) => setForm({ ...form, movementType: value })} options={[{ value: 'opening', label: 'Opening balance' }, { value: 'stock_in', label: 'Stock in' }, { value: 'stock_out', label: 'Stock out' }, { value: 'adjustment', label: 'Adjustment (increase)' }]} required testId="select-movement-type" />
+          <Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" />
+          <Field label="Unit cost (GHS)" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Reference" required value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="PO-2048" data-testid="input-movement-reference" /><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
         {create.isError && <QueryError message="Movement could not be recorded. Check stock rules and try again." />}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={resetMovement} data-testid="button-cancel-movement">Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-save-movement">{create.isPending ? 'Recording…' : 'Record movement'}</Button></div>
@@ -1009,7 +1035,16 @@ function InvoicesPage() {
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
         <div className="rounded-xl border border-border">
           <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-2.5"><span className="font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Invoice lines</span><button type="button" onClick={() => setForm({ ...form, lines: [...form.lines, { productId: '', quantity: '1', unitPrice: '' }] })} className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline" data-testid="button-add-invoice-line"><Plus className="h-3 w-3" /> Add line</button></div>
-          <div className="space-y-3 p-3">{form.lines.map((line, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}><SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && !line.unitPrice) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} /><Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} /><Field label={index === 0 ? 'Price' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} /><button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button></div>)}</div>
+          <div className="space-y-3 p-3">
+            {form.lines.map((line, index) => (
+              <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}>
+                <SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && !line.unitPrice) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} />
+                <Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} />
+                <Field label={index === 0 ? 'Price (GHS)' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} />
+                <button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button>
+              </div>
+            ))}
+          </div>
            <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoneyExact(draftTotal, currency)}</span></div>
         </div>
         <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
@@ -1029,7 +1064,7 @@ function SettingsPage() {
   const current = form ?? (settings.data ? { tradingName: settings.data.tradingName, address: settings.data.address, phone: settings.data.phone, email: settings.data.email, invoicePrefix: settings.data.invoicePrefix, defaultPaymentTerms: settings.data.defaultPaymentTerms, primaryColor: settings.data.primaryColor, secondaryColor: settings.data.secondaryColor, negativeInventoryEnabled: settings.data.negativeInventoryEnabled } : null);
   const setValue = (key: string, value: string | number | boolean) => setForm({ ...(current ?? {}), [key]: value });
   const save = (event: FormEvent) => { event.preventDefault(); if (!current) return; update.mutate({ data: current as never }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setForm(null); } }); };
-  return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />{settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div> : <form id="settings-form" onSubmit={save} className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6"><div className="mb-6 border-b border-border pb-4"><h2 className="text-sm font-extrabold">Business identity</h2><p className="mt-1 text-[11px] text-muted-foreground">These details anchor invoices and internal views.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Trading name" required value={String(current?.tradingName ?? '')} onChange={(event) => setValue('tradingName', event.target.value)} /><Field label="Invoice prefix" required value={String(current?.invoicePrefix ?? '')} onChange={(event) => setValue('invoicePrefix', event.target.value)} /><Field label="Phone" value={String(current?.phone ?? '')} onChange={(event) => setValue('phone', event.target.value)} /><Field label="Email" type="email" value={String(current?.email ?? '')} onChange={(event) => setValue('email', event.target.value)} /></div><label className="mt-4 block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Address</span><textarea value={String(current?.address ?? '')} onChange={(event) => setValue('address', event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" /></label><div className="mt-7 border-t border-border pt-5"><h2 className="text-sm font-extrabold">Operating defaults</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Default payment terms (days)" type="number" min="0" value={String(current?.defaultPaymentTerms ?? 0)} onChange={(event) => setValue('defaultPaymentTerms', Number(event.target.value))} /><Field label="Currency" value={settings.data?.currency ?? 'USD'} disabled /></div><label className="mt-5 flex items-center gap-3 text-[12px] font-semibold"><input type="checkbox" checked={Boolean(current?.negativeInventoryEnabled)} onChange={(event) => setValue('negativeInventoryEnabled', event.target.checked)} className="h-4 w-4 accent-primary" /> Allow inventory to go below zero</label></div>{update.isError && <div className="mt-5"><QueryError message="Changes could not be saved. Try again." /></div>}{!update.isError && !update.isPending && form === null && <div className="mt-5 flex items-center gap-2 text-[11px] text-accent"><Check className="h-3.5 w-3.5" /> All changes are saved.</div>}</section><aside className="space-y-5"><section className="rounded-xl border border-border bg-card p-5 shadow-xs"><div className="mb-5"><h2 className="text-sm font-extrabold">Brand colors</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Used in your tenant-facing documents and workspace identity.</p></div><div className="space-y-4"><ColorField label="Primary color" value={String(current?.primaryColor ?? '#d84a3f')} onChange={(value) => setValue('primaryColor', value)} /><ColorField label="Secondary color" value={String(current?.secondaryColor ?? '#1f2937')} onChange={(value) => setValue('secondaryColor', value)} /></div><div className="mt-6 overflow-hidden rounded-xl border border-border"><div className="h-14 bg-primary" /><div className="flex items-center gap-3 bg-card p-3"><LogoMark compact /><div className="text-[11px] font-bold">Document preview</div></div></div></section><section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section></aside></form>}</div>;
+  return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />{settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div> : <form id="settings-form" onSubmit={save} className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6"><div className="mb-6 border-b border-border pb-4"><h2 className="text-sm font-extrabold">Business identity</h2><p className="mt-1 text-[11px] text-muted-foreground">These details anchor invoices and internal views.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Trading name" required value={String(current?.tradingName ?? '')} onChange={(event) => setValue('tradingName', event.target.value)} /><Field label="Invoice prefix" required value={String(current?.invoicePrefix ?? '')} onChange={(event) => setValue('invoicePrefix', event.target.value)} /><Field label="Phone" value={String(current?.phone ?? '')} onChange={(event) => setValue('phone', event.target.value)} /><Field label="Email" type="email" value={String(current?.email ?? '')} onChange={(event) => setValue('email', event.target.value)} /></div><label className="mt-4 block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Address</span><textarea value={String(current?.address ?? '')} onChange={(event) => setValue('address', event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" /></label><div className="mt-7 border-t border-border pt-5"><h2 className="text-sm font-extrabold">Operating defaults</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Default payment terms (days)" type="number" min="0" value={String(current?.defaultPaymentTerms ?? 0)} onChange={(event) => setValue('defaultPaymentTerms', Number(event.target.value))} /><Field label="Currency" value={settings.data?.currency ?? 'GHS'} disabled /></div><label className="mt-5 flex items-center gap-3 text-[12px] font-semibold"><input type="checkbox" checked={Boolean(current?.negativeInventoryEnabled)} onChange={(event) => setValue('negativeInventoryEnabled', event.target.checked)} className="h-4 w-4 accent-primary" /> Allow inventory to go below zero</label></div>{update.isError && <div className="mt-5"><QueryError message="Changes could not be saved. Try again." /></div>}{!update.isError && !update.isPending && form === null && <div className="mt-5 flex items-center gap-2 text-[11px] text-accent"><Check className="h-3.5 w-3.5" /> All changes are saved.</div>}</section><aside className="space-y-5"><section className="rounded-xl border border-border bg-card p-5 shadow-xs"><div className="mb-5"><h2 className="text-sm font-extrabold">Brand colors</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Used in your tenant-facing documents and workspace identity.</p></div><div className="space-y-4"><ColorField label="Primary color" value={String(current?.primaryColor ?? '#d84a3f')} onChange={(value) => setValue('primaryColor', value)} /><ColorField label="Secondary color" value={String(current?.secondaryColor ?? '#1f2937')} onChange={(value) => setValue('secondaryColor', value)} /></div><div className="mt-6 overflow-hidden rounded-xl border border-border"><div className="h-14 bg-primary" /><div className="flex items-center gap-3 bg-card p-3"><LogoMark compact /><div className="text-[11px] font-bold">Document preview</div></div></div></section><section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section></aside></form>}</div>;
 }
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
@@ -1130,9 +1165,70 @@ function LoginPage() {
 function OnboardingPage() {
   const [, setLocation] = useLocation();
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ tradingName: '', legalName: '', currency: 'USD', timezone: 'America/New_York' });
+  const [form, setForm] = useState({ tradingName: '', legalName: '', timezone: 'America/New_York' });
   const submit = (event: FormEvent) => { event.preventDefault(); if (step < 2) setStep(2); else { localStorage.setItem('redbrick-onboarding-complete', 'true'); setLocation('/'); } };
-  return <div className="rb-noise min-h-[100dvh] bg-[#e9e3d8]"><header className="flex items-center justify-between px-5 py-5 sm:px-10"><LogoMark compact={false} /><Link href="/login" className="text-[11px] font-bold text-muted-foreground hover:text-foreground" data-testid="link-back-login">Back to sign in</Link></header><main className="mx-auto flex max-w-[1060px] flex-col gap-12 px-5 py-10 md:flex-row md:items-start md:gap-24 md:py-20"><div className="max-w-sm md:pt-10"><div className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">First, your operating home</div><h1 className="mt-5 text-[44px] font-extrabold leading-[.98] tracking-[-0.075em] sm:text-[58px]">Make room<br />for <span className="text-primary">clarity.</span></h1><p className="mt-6 text-sm leading-6 text-muted-foreground">Set up the basics once. RedBrick will keep your day-to-day inventory work anchored to this tenant.</p><div className="mt-10 space-y-4"><ProgressStep number="01" label="Business identity" active={step === 1} complete={step > 1} /><ProgressStep number="02" label="Operating defaults" active={step === 2} complete={false} /></div></div><div className="w-full max-w-[480px] rounded-2xl border border-border bg-card p-6 shadow-md sm:p-8"><div className="mb-7 flex items-center justify-between"><div><div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Step {step} of 2</div><h2 className="mt-2 text-xl font-extrabold tracking-[-0.04em]">{step === 1 ? 'Tell us about the business' : 'Set the operating rhythm'}</h2></div><div className="font-mono text-[11px] font-medium text-primary">0{step}</div></div><form onSubmit={submit} className="space-y-4">{step === 1 ? <><Field label="Trading name" required value={form.tradingName} onChange={(event) => setForm({ ...form, tradingName: event.target.value })} placeholder="RedBrick Supply Co." data-testid="input-onboarding-trading-name" /><Field label="Legal name" required value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} placeholder="RedBrick Supply Company LLC" data-testid="input-onboarding-legal-name" /></> : <><label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Currency</span><select value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary" data-testid="select-onboarding-currency"><option value="USD">USD — US dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound sterling</option></select></label><label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Timezone</span><select value={form.timezone} onChange={(event) => setForm({ ...form, timezone: event.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary" data-testid="select-onboarding-timezone"><option value="America/New_York">Eastern Time</option><option value="America/Chicago">Central Time</option><option value="America/Denver">Mountain Time</option><option value="America/Los_Angeles">Pacific Time</option><option value="Europe/London">London</option></select></label><div className="rounded-lg border border-accent/20 bg-accent/5 p-3 text-[11px] leading-5 text-accent">You can refine tenant details, colors, and invoice defaults later in Settings.</div></> }<div className="flex justify-between gap-2 pt-5">{step === 2 ? <Button type="button" variant="ghost" onClick={() => setStep(1)} data-testid="button-onboarding-back">Back</Button> : <span /> }<Button type="submit" disabled={step === 1 && (!form.tradingName || !form.legalName)} data-testid="button-onboarding-next">{step === 1 ? 'Continue' : 'Enter workspace'} <ChevronRight className="h-3.5 w-3.5" /></Button></div></form></div></main></div>;
+  return (
+    <div className="rb-noise min-h-[100dvh] bg-[#e9e3d8]">
+      <header className="flex items-center justify-between px-5 py-5 sm:px-10">
+        <LogoMark compact={false} />
+        <Link href="/login" className="text-[11px] font-bold text-muted-foreground hover:text-foreground" data-testid="link-back-login">Back to sign in</Link>
+      </header>
+      <main className="mx-auto flex max-w-[1060px] flex-col gap-12 px-5 py-10 md:flex-row md:items-start md:gap-24 md:py-20">
+        <div className="max-w-sm md:pt-10">
+          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">First, your operating home</div>
+          <h1 className="mt-5 text-[44px] font-extrabold leading-[.98] tracking-[-0.075em] sm:text-[58px]">Make room<br />for <span className="text-primary">clarity.</span></h1>
+          <p className="mt-6 text-sm leading-6 text-muted-foreground">Set up the basics once. RedBrick will keep your day-to-day inventory work anchored to this tenant.</p>
+          <div className="mt-10 space-y-4">
+            <ProgressStep number="01" label="Business identity" active={step === 1} complete={step > 1} />
+            <ProgressStep number="02" label="Operating defaults" active={step === 2} complete={false} />
+          </div>
+        </div>
+        <div className="w-full max-w-[480px] rounded-2xl border border-border bg-card p-6 shadow-md sm:p-8">
+          <div className="mb-7 flex items-center justify-between">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Step {step} of 2</div>
+              <h2 className="mt-2 text-xl font-extrabold tracking-[-0.04em]">{step === 1 ? 'Tell us about the business' : 'Set the operating rhythm'}</h2>
+            </div>
+            <div className="font-mono text-[11px] font-medium text-primary">0{step}</div>
+          </div>
+          <form onSubmit={submit} className="space-y-4">
+            {step === 1 ? (
+              <>
+                <Field label="Trading name" required value={form.tradingName} onChange={(event) => setForm({ ...form, tradingName: event.target.value })} placeholder="RedBrick Supply Co." data-testid="input-onboarding-trading-name" />
+                <Field label="Legal name" required value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} placeholder="RedBrick Supply Company LLC" data-testid="input-onboarding-legal-name" />
+              </>
+            ) : (
+              <>
+                <div className="block space-y-1.5" role="group" aria-label="Workspace currency">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Currency</span>
+                  <div className="flex h-10 items-center rounded-lg border border-border bg-muted/30 px-3">
+                    <span className="font-mono text-[11px] font-bold text-primary">GHS</span>
+                    <span className="ml-2 text-[13px]">Ghana cedis</span>
+                  </div>
+                  <p className="text-[10px] leading-4 text-muted-foreground">All workspace prices and balances use Ghana cedis.</p>
+                </div>
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Timezone</span>
+                  <select value={form.timezone} onChange={(event) => setForm({ ...form, timezone: event.target.value })} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus:border-primary" data-testid="select-onboarding-timezone">
+                    <option value="America/New_York">Eastern Time</option>
+                    <option value="America/Chicago">Central Time</option>
+                    <option value="America/Denver">Mountain Time</option>
+                    <option value="America/Los_Angeles">Pacific Time</option>
+                    <option value="Europe/London">London</option>
+                  </select>
+                </label>
+                <div className="rounded-lg border border-accent/20 bg-accent/5 p-3 text-[11px] leading-5 text-accent">GHS is used for all workspace amounts. You can refine tenant details, colors, and invoice defaults later in Settings.</div>
+              </>
+            )}
+            <div className="flex justify-between gap-2 pt-5">
+              {step === 2 ? <Button type="button" variant="ghost" onClick={() => setStep(1)} data-testid="button-onboarding-back">Back</Button> : <span />}
+              <Button type="submit" disabled={step === 1 && (!form.tradingName || !form.legalName)} data-testid="button-onboarding-next">{step === 1 ? 'Continue' : 'Enter workspace'} <ChevronRight className="h-3.5 w-3.5" /></Button>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  );
 }
 
 function ProgressStep({ number, label, active, complete }: { number: string; label: string; active: boolean; complete: boolean }) {
