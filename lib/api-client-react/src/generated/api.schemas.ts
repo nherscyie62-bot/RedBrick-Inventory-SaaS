@@ -202,3 +202,137 @@ export interface WarehouseInput {
   isDefault?: boolean;
 }
 
+export interface InventoryProduct {
+  id: string;
+  sku: string;
+  name: string;
+  unit: string;
+  stockOnHand: number;
+  reorderLevel: number;
+  sellingPrice: number;
+  status: string;
+}
+
+export interface InventoryWarehouse {
+  id: string;
+  code: string;
+  name: string;
+  stockValue: number;
+  active: boolean;
+}
+
+export interface InventorySummary {
+  totalItems: number;
+  lowStockItems: number;
+  stockValue: number;
+  products: InventoryProduct[];
+  warehouses: InventoryWarehouse[];
+}
+
+export type InventoryMovementMovementType = typeof InventoryMovementMovementType[keyof typeof InventoryMovementMovementType];
+
+
+export const InventoryMovementMovementType = {
+  opening: 'opening',
+  stock_in: 'stock_in',
+  stock_out: 'stock_out',
+  adjustment: 'adjustment',
+} as const;
+
+export interface InventoryMovement {
+  id: string;
+  productId: string;
+  productName: string;
+  warehouseId: string;
+  warehouseName: string;
+  movementType: InventoryMovementMovementType;
+  quantity: number;
+  unitCost: number;
+  reference: string;
+  reason: string;
+  occurredAt: string;
+  actor: string;
+}
+
+export type InventoryMovementInputMovementType = typeof InventoryMovementInputMovementType[keyof typeof InventoryMovementInputMovementType];
+
+
+export const InventoryMovementInputMovementType = {
+  opening: 'opening',
+  stock_in: 'stock_in',
+  stock_out: 'stock_out',
+  adjustment: 'adjustment',
+} as const;
+
+export interface InventoryMovementInput {
+  productId: string;
+  warehouseId: string;
+  movementType: InventoryMovementInputMovementType;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+  /** @minimum 0 */
+  unitCost: number;
+  reference: string;
+  reason: string;
+}
+
+export interface InvoiceLine {
+  id: string;
+  productId: string;
+  productName: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export type InvoiceStatus = typeof InvoiceStatus[keyof typeof InvoiceStatus];
+
+
+export const InvoiceStatus = {
+  draft: 'draft',
+  issued: 'issued',
+  partially_paid: 'partially_paid',
+  paid: 'paid',
+  overdue: 'overdue',
+  cancelled: 'cancelled',
+} as const;
+
+export interface Invoice {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  warehouseId: string;
+  warehouseName: string;
+  status: InvoiceStatus;
+  issueDate: string;
+  dueDate: string;
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  total: number;
+  amountPaid: number;
+  notes: string;
+  lines: InvoiceLine[];
+  createdAt: string;
+}
+
+export interface InvoiceLineInput {
+  productId: string;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+  /** @minimum 0 */
+  unitPrice: number;
+}
+
+export interface InvoiceInput {
+  customerId: string;
+  warehouseId: string;
+  issueDate: string;
+  dueDate: string;
+  notes: string;
+  /** @minItems 1 */
+  lines: InvoiceLineInput[];
+}
+

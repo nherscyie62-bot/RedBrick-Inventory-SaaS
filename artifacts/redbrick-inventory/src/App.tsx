@@ -7,6 +7,8 @@ import {
   Activity,
   AlertCircle,
   ArrowDownLeft,
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   BarChart3,
   Bell,
@@ -19,13 +21,16 @@ import {
   Clock3,
   CreditCard,
   FileBarChart,
+  FilePlus2,
   FileText,
+  Filter,
   HelpCircle,
   LayoutDashboard,
   LifeBuoy,
   Menu,
   Package,
   Plus,
+  ReceiptText,
   RefreshCw,
   Search,
   Settings,
@@ -36,27 +41,37 @@ import {
   Users,
   Warehouse as WarehouseIcon,
   X,
+  CheckCircle2,
 } from 'lucide-react';
 import {
+  getGetInventorySummaryQueryKey,
   getGetDashboardActivityQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetTenantContextQueryKey,
   getGetTenantSettingsQueryKey,
   getHealthCheckQueryKey,
   getListCustomersQueryKey,
+  getListInventoryMovementsQueryKey,
+  getListInvoicesQueryKey,
   getListProductsQueryKey,
   getListWarehousesQueryKey,
+  useCreateInventoryMovement,
   useCreateCustomer,
   useCreateProduct,
   useCreateWarehouse,
+  useCreateInvoice,
   useGetDashboardActivity,
   useGetDashboardSummary,
   useGetTenantContext,
   useGetTenantSettings,
   useHealthCheck,
+  useGetInventorySummary,
+  useListInventoryMovements,
+  useListInvoices,
   useListCustomers,
   useListProducts,
   useListWarehouses,
+  usePostInvoice,
   useUpdateTenantSettings,
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
@@ -606,8 +621,253 @@ function WorkspacePage({ title, eyebrow, description, icon: Icon, primary, note 
   return <div className="rb-enter"><PageHeader eyebrow={eyebrow} title={title} description={description} action={<Button onClick={() => undefined} disabled data-testid={`button-${title.toLowerCase()}-primary`}><Plus className="h-3.5 w-3.5" /> {primary}</Button>} /><div className="rounded-xl border border-border bg-card shadow-xs"><div className="flex min-h-[390px] flex-col items-center justify-center px-5 py-14 text-center"><div className="relative grid h-16 w-16 place-items-center rounded-2xl bg-primary/10 text-primary"><div className="absolute inset-0 rounded-2xl border border-primary/15" /><Icon className="h-7 w-7" /></div><h2 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">The {title.toLowerCase()} workspace is ready</h2><p className="mt-2 max-w-md text-[13px] leading-6 text-muted-foreground">{note}</p><div className="mt-7 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-left text-[11px] text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5 text-primary" /> This module is enabled for your tenant. Your operational data will appear here as it arrives.</div></div></div></div>;
 }
 
-function InventoryPage() { return <WorkspacePage title="Inventory" eyebrow="Operate / stock control" description="See stock across every warehouse and make the next movement with confidence." icon={Boxes} primary="Record movement" note="Your inventory overview will bring together on-hand counts, reorder signals, and warehouse movements in one fast scan." />; }
-function InvoicesPage() { return <WorkspacePage title="Invoices" eyebrow="Operate / sales ledger" description="Create, review, and follow every invoice from issue to settlement." icon={FileText} primary="New invoice" note="The invoice workspace will show your sales ledger, payment terms, and document status in one focused view." />; }
+function SelectField({
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+  required = false,
+  testId,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+  required?: boolean;
+  testId: string;
+}) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
+      <select
+        required={required}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] text-foreground outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/10"
+        data-testid={testId}
+      >
+        {placeholder && <option value="">{placeholder}</option>}
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    draft: 'bg-muted text-muted-foreground',
+    issued: 'bg-blue-100 text-blue-700',
+    partially_paid: 'bg-amber-100 text-amber-700',
+    paid: 'bg-accent/10 text-accent',
+    overdue: 'bg-rose-100 text-rose-700',
+    cancelled: 'bg-destructive/10 text-destructive',
+    active: 'bg-accent/10 text-accent',
+    inactive: 'bg-muted text-muted-foreground',
+  };
+  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] ${styles[status] ?? 'bg-muted text-muted-foreground'}`} data-testid={`status-${status}`}><span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />{status.replace('_', ' ')}</span>;
+}
+
+function InventoryPage() {
+  const summary = useGetInventorySummary({ query: { queryKey: getGetInventorySummaryQueryKey() } });
+  const movements = useListInventoryMovements({ query: { queryKey: getListInventoryMovementsQueryKey() } });
+  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
+  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const create = useCreateInventoryMovement();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
+  const [movementOpen, setMovementOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [form, setForm] = useState({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
+  const productRows = summary.data?.products ?? products.data ?? [];
+  const warehouseRows = summary.data?.warehouses ?? warehouses.data ?? [];
+  const filteredProducts = useMemo(
+    () => productRows.filter((product) => `${product.sku} ${product.name}`.toLowerCase().includes(search.toLowerCase())),
+    [productRows, search],
+  );
+  const filteredMovements = useMemo(
+    () => (movements.data ?? []).filter((movement) => `${movement.productName} ${movement.warehouseName} ${movement.reference} ${movement.reason}`.toLowerCase().includes(search.toLowerCase())),
+    [movements.data, search],
+  );
+  const submitMovement = (event: FormEvent) => {
+    event.preventDefault();
+    setSaved(false);
+    if (!form.productId || !form.warehouseId || Number(form.quantity) <= 0 || Number(form.unitCost) < 0 || !form.reference.trim() || !form.reason.trim()) return;
+    create.mutate({
+      data: {
+        productId: form.productId,
+        warehouseId: form.warehouseId,
+        movementType: form.movementType as 'opening' | 'stock_in' | 'stock_out' | 'adjustment',
+        quantity: Number(form.quantity),
+        unitCost: Number(form.unitCost),
+        reference: form.reference.trim(),
+        reason: form.reason.trim(),
+      },
+    }, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListInventoryMovementsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+        setMovementOpen(false);
+        setSaved(true);
+        setForm({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
+      },
+    });
+  };
+  const resetMovement = () => {
+    setMovementOpen(false);
+    setForm({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
+  };
+  const hasError = summary.isError || movements.isError || products.isError || warehouses.isError;
+
+  return (
+    <div className="rb-enter">
+      <PageHeader
+        eyebrow="Operate / stock control"
+        title="Inventory"
+        description="See stock across every warehouse and make the next movement with confidence."
+        action={<Button onClick={() => { setSaved(false); setMovementOpen(true); }} data-testid="button-record-movement"><Plus className="h-3.5 w-3.5" /> Record movement</Button>}
+      />
+      {saved && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-movement-saved"><CheckCircle2 className="h-4 w-4" /> Movement recorded. Stock totals are up to date.</div>}
+      {hasError ? <QueryError message="Inventory data is temporarily unavailable." /> : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <MetricCard label="Items tracked" value={String(summary.data?.totalItems ?? 0)} detail="Across all warehouses" icon={Boxes} tone="navy" loading={summary.isLoading} />
+            <MetricCard label="Low stock" value={String(summary.data?.lowStockItems ?? 0)} detail="At or below reorder level" icon={AlertCircle} tone="amber" loading={summary.isLoading} />
+            <MetricCard label="Stock value" value={formatMoney(summary.data?.stockValue)} detail="Current inventory value" icon={CircleDollarSign} tone="red" loading={summary.isLoading} />
+          </div>
+          <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2 text-[11px] font-semibold"><Filter className="h-3.5 w-3.5 text-primary" /> Operational stock ledger</div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search SKU, product, warehouse..." />
+          </div>
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_.95fr]">
+            <TableFrame>
+              <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
+                <div><h2 className="text-[13px] font-extrabold">Current stock</h2><p className="mt-1 text-[10px] text-muted-foreground">{filteredProducts.length} items visible</p></div>
+                <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Live balance</span>
+              </div>
+              <table className="w-full min-w-[650px] text-left">
+                <thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-4 py-3 font-medium">Product</th><th className="px-3 py-3 font-medium">On hand</th><th className="px-3 py-3 font-medium">Reorder</th><th className="px-3 py-3 font-medium">Unit price</th><th className="px-4 py-3 font-medium">Signal</th></tr></thead>
+                <tbody className="divide-y divide-border">
+                  {summary.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={5} className="px-4 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
+                  {!summary.isLoading && filteredProducts.map((product) => {
+                    const low = product.stockOnHand <= product.reorderLevel;
+                    return <tr key={product.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-inventory-product-${product.id}`}><td className="px-4 py-3.5"><div className="font-bold">{product.name}</div><div className="mt-1 font-mono text-[9px] text-primary">{product.sku} · {product.unit}</div></td><td className={`px-3 py-3.5 font-mono font-bold ${low ? 'text-[#a86b1e]' : ''}`}>{product.stockOnHand}</td><td className="px-3 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-3 py-3.5 font-mono">{formatMoney(product.sellingPrice)}</td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold ${low ? 'bg-amber-100 text-amber-700' : 'bg-accent/10 text-accent'}`} data-testid={`status-stock-${product.id}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{low ? 'Replenish' : 'Healthy'}</span></td></tr>;
+                  })}
+                  {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={5}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={() => setMovementOpen(true)}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
+                </tbody>
+              </table>
+            </TableFrame>
+            <TableFrame>
+              <div className="flex items-center justify-between border-b border-border px-4 py-3.5"><div><h2 className="text-[13px] font-extrabold">Recent movements</h2><p className="mt-1 text-[10px] text-muted-foreground">Latest changes to the ledger</p></div><Activity className="h-4 w-4 text-muted-foreground" /></div>
+              <div className="divide-y divide-border">
+                {movements.isLoading && [1, 2, 3, 4].map((item) => <div key={item} className="flex gap-3 px-4 py-4"><Skeleton className="h-8 w-8 rounded-lg" /><Skeleton className="h-8 flex-1" /></div>)}
+                {!movements.isLoading && filteredMovements.slice(0, 8).map((movement) => {
+                  const outgoing = movement.movementType === 'stock_out';
+                  return <div key={movement.id} className="flex items-start gap-3 px-4 py-3.5" data-testid={`row-inventory-movement-${movement.id}`}><div className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${outgoing ? 'bg-rose-100 text-rose-600' : 'bg-accent/10 text-accent'}`}>{outgoing ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}</div><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{movement.productName}</div><div className="mt-1 truncate text-[10px] text-muted-foreground">{movement.warehouseName} · {movement.reason}</div><div className="mt-1 font-mono text-[9px] text-muted-foreground">{movement.reference} · {formatDate(movement.occurredAt)}</div></div><div className={`shrink-0 font-mono text-[11px] font-bold ${outgoing ? 'text-rose-600' : 'text-accent'}`}>{outgoing ? '−' : '+'}{movement.quantity}</div></div>;
+                })}
+                {!movements.isLoading && filteredMovements.length === 0 && <EmptyState icon={Activity} title={search ? 'No matching movements' : 'No movements yet'} description={search ? 'Try another product, reference, or warehouse.' : 'Your stock ledger will appear here after the first movement.'} />}
+              </div>
+            </TableFrame>
+          </div>
+          <div className="mt-4 rounded-xl border border-border bg-card shadow-xs">
+            <div className="border-b border-border px-4 py-3.5"><h2 className="text-[13px] font-extrabold">Warehouse positions</h2><p className="mt-1 text-[10px] text-muted-foreground">Value by active stock location</p></div>
+            <div className="grid divide-y border-border sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-3">
+              {warehouseRows.map((warehouse) => <div key={warehouse.id} className="flex items-center gap-3 px-4 py-3.5" data-testid={`row-inventory-warehouse-${warehouse.id}`}><div className="grid h-8 w-8 place-items-center rounded-lg bg-secondary text-secondary-foreground"><WarehouseIcon className="h-4 w-4" /></div><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{warehouse.name}</div><div className="mt-1 font-mono text-[9px] text-muted-foreground">{warehouse.code} · {warehouse.active ? 'Active' : 'Inactive'}</div></div><div className="font-mono text-[10px] font-bold">{formatMoney(warehouse.stockValue)}</div></div>)}
+              {warehouseRows.length === 0 && <div className="px-4 py-6 text-[11px] text-muted-foreground">No warehouse positions available.</div>}
+            </div>
+          </div>
+        </>
+      )}
+      {movementOpen && <Modal title="Record stock movement" description="Add a traceable entry to the inventory ledger. Quantity must be positive." onClose={resetMovement}><form onSubmit={submitMovement} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm({ ...form, productId: value })} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouseRows.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
+        <div className="grid gap-4 sm:grid-cols-3"><SelectField label="Movement type" value={form.movementType} onChange={(value) => setForm({ ...form, movementType: value })} options={[{ value: 'opening', label: 'Opening balance' }, { value: 'stock_in', label: 'Stock in' }, { value: 'stock_out', label: 'Stock out' }, { value: 'adjustment', label: 'Adjustment' }]} required testId="select-movement-type" /><Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" /><Field label="Unit cost" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><Field label="Reference" required value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="PO-2048" data-testid="input-movement-reference" /><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
+        {create.isError && <QueryError message="Movement could not be recorded. Check stock rules and try again." />}
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={resetMovement} data-testid="button-cancel-movement">Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-save-movement">{create.isPending ? 'Recording…' : 'Record movement'}</Button></div>
+      </form></Modal>}
+    </div>
+  );
+}
+
+function InvoicesPage() {
+  const invoices = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
+  const customers = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
+  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const create = useCreateInvoice();
+  const post = usePostInvoice();
+  const queryClient = useQueryClient();
+  const today = new Date().toISOString().slice(0, 10);
+  const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [postError, setPostError] = useState('');
+  const [form, setForm] = useState({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
+  const filtered = useMemo(() => (invoices.data ?? []).filter((invoice) => {
+    const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
+    return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
+  }), [invoices.data, search, statusFilter]);
+  const draftTotal = useMemo(() => form.lines.reduce((total, line) => total + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), 0), [form.lines]);
+  const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
+  const submitInvoice = (event: FormEvent) => {
+    event.preventDefault();
+    if (!form.customerId || !form.warehouseId || !form.issueDate || !form.dueDate || form.lines.length === 0 || form.lines.some((line) => !line.productId || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) return;
+    create.mutate({ data: { customerId: form.customerId, warehouseId: form.warehouseId, issueDate: form.issueDate, dueDate: form.dueDate, notes: form.notes, lines: form.lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })) } }, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+        setOpen(false);
+        setSaved(true);
+        setForm({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
+      },
+    });
+  };
+  const postDraft = (invoiceId: string) => {
+    setPostError('');
+    post.mutate({ invoiceId }, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListInventoryMovementsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+      },
+      onError: () => setPostError('The invoice could not be posted. Confirm there is enough stock and try again.'),
+    });
+  };
+  const closeInvoice = () => { setOpen(false); setForm({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] }); };
+  const hasError = invoices.isError || customers.isError || warehouses.isError || products.isError;
+
+  return (
+    <div className="rb-enter">
+      <PageHeader eyebrow="Operate / sales ledger" title="Invoices" description="Create, review, and follow every invoice from issue to settlement." action={<Button onClick={() => { setSaved(false); setOpen(true); }} data-testid="button-new-invoice"><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button>} />
+      {saved && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-invoice-saved"><CheckCircle2 className="h-4 w-4" /> Draft saved. Review the details before posting.</div>}
+      {postError && <div className="mb-4"><QueryError message={postError} /></div>}
+      {hasError ? <QueryError message="Invoice workspace data is temporarily unavailable." /> : <TableFrame>
+        <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-extrabold">Sales ledger</h2><p className="mt-1 text-[11px] text-muted-foreground">{filtered.length} of {invoices.data?.length ?? 0} invoices</p></div><div className="flex flex-col gap-2 sm:flex-row"><SearchBar value={search} onChange={setSearch} placeholder="Search invoice or customer..." /><SelectField label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'partially_paid', label: 'Partially paid' }, { value: 'paid', label: 'Paid' }, { value: 'overdue', label: 'Overdue' }, { value: 'cancelled', label: 'Cancelled' }]} testId="select-invoice-status" /></div></div>
+        <table className="w-full min-w-[920px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Invoice</th><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Dates</th><th className="px-4 py-3 font-medium">Total</th><th className="px-4 py-3 font-medium">Paid</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Action</th></tr></thead><tbody className="divide-y divide-border">
+          {invoices.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
+          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoney(invoice.total)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoney(invoice.amountPaid)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5 text-right">{invoice.status === 'draft' ? <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post invoice'}</Button> : <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Recorded</span>}</td></tr>)}
+          {!invoices.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={ReceiptText} title={search || statusFilter !== 'all' ? 'No matching invoices' : 'No invoices yet'} description={search || statusFilter !== 'all' ? 'Try a different search or status filter.' : 'Create a draft to start your sales ledger.'} action={!search && statusFilter === 'all' ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button> : undefined} /></td></tr>}
+        </tbody></table>
+      </TableFrame>}
+      {open && <Modal title="New invoice draft" description="Build the invoice now; posting deducts stock and moves it into the issued ledger." onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
+        <div className="rounded-xl border border-border">
+          <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-2.5"><span className="font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Invoice lines</span><button type="button" onClick={() => setForm({ ...form, lines: [...form.lines, { productId: '', quantity: '1', unitPrice: '' }] })} className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline" data-testid="button-add-invoice-line"><Plus className="h-3 w-3" /> Add line</button></div>
+          <div className="space-y-3 p-3">{form.lines.map((line, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}><SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && !line.unitPrice) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} /><Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} /><Field label={index === 0 ? 'Price' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} /><button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button></div>)}</div>
+          <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoney(draftTotal)}</span></div>
+        </div>
+        <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
+        {create.isError && <QueryError message="Draft could not be created. Check the line items and try again." />}
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={closeInvoice} data-testid="button-cancel-invoice">Cancel</Button><Button type="submit" disabled={create.isPending || draftTotal <= 0} data-testid="button-save-invoice">{create.isPending ? 'Saving…' : 'Save draft'}</Button></div>
+      </form></Modal>}
+    </div>
+  );
+}
 function PaymentsPage() { return <WorkspacePage title="Payments" eyebrow="Operate / receivables" description="Keep cash collection visible without losing the customer context." icon={CreditCard} primary="Record payment" note="The receivables workspace will organize open balances, payment history, and overdue accounts for follow-up." />; }
 function ReturnsPage() { return <WorkspacePage title="Returns" eyebrow="Manage / reverse logistics" description="Bring returned goods back into the right stock and customer trail." icon={Undo2} primary="Log return" note="The returns workspace will keep approvals, stock disposition, and customer credits connected." />; }
 function WriteoffsPage() { return <WorkspacePage title="Write-offs" eyebrow="Manage / stock adjustments" description="Record damaged, expired, or missing goods with a clear audit trail." icon={ArrowDownLeft} primary="Record write-off" note="The write-offs workspace will make disposals reviewable and keep inventory valuation honest." />; }

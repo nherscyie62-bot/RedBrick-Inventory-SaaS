@@ -5,6 +5,8 @@ import dashboardRouter from "./dashboard";
 import customersRouter from "./customers";
 import productsRouter from "./products";
 import warehousesRouter from "./warehouses";
+import inventoryRouter from "./inventory";
+import invoicesRouter from "./invoices";
 import { requireAuth } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -16,5 +18,7 @@ router.use(dashboardRouter);
 router.use(customersRouter);
 router.use(productsRouter);
 router.use(warehousesRouter);
+router.use(inventoryRouter);
+router.use(invoicesRouter);
 
 export default router;

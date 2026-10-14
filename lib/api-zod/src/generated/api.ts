@@ -271,3 +271,206 @@ export const CreateWarehouseResponse = zod.object({
 })
 
 
+/**
+ * @summary Get inventory overview
+ */
+export const GetInventorySummaryResponse = zod.object({
+  "totalItems": zod.number().int(),
+  "lowStockItems": zod.number().int(),
+  "stockValue": zod.number(),
+  "products": zod.array(zod.object({
+  "id": zod.string(),
+  "sku": zod.string(),
+  "name": zod.string(),
+  "unit": zod.string(),
+  "stockOnHand": zod.number(),
+  "reorderLevel": zod.number(),
+  "sellingPrice": zod.number(),
+  "status": zod.string()
+})),
+  "warehouses": zod.array(zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "stockValue": zod.number(),
+  "active": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary List inventory movements
+ */
+export const ListInventoryMovementsResponseItem = zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment']),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "reference": zod.string(),
+  "reason": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "actor": zod.string()
+})
+export const ListInventoryMovementsResponse = zod.array(ListInventoryMovementsResponseItem)
+
+
+/**
+ * @summary Record an inventory movement
+ */
+export const createInventoryMovementBodyQuantityExclusiveMin = 0;
+
+export const createInventoryMovementBodyUnitCostMin = 0;
+
+
+
+export const CreateInventoryMovementBody = zod.object({
+  "productId": zod.string(),
+  "warehouseId": zod.string(),
+  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment']),
+  "quantity": zod.number().gt(createInventoryMovementBodyQuantityExclusiveMin),
+  "unitCost": zod.number().min(createInventoryMovementBodyUnitCostMin),
+  "reference": zod.string(),
+  "reason": zod.string()
+})
+
+export const CreateInventoryMovementResponse = zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment']),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "reference": zod.string(),
+  "reason": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "actor": zod.string()
+})
+
+
+/**
+ * @summary List invoices
+ */
+export const ListInvoicesResponseItem = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+export const ListInvoicesResponse = zod.array(ListInvoicesResponseItem)
+
+
+/**
+ * @summary Create an invoice draft
+ */
+export const createInvoiceBodyLinesItemQuantityExclusiveMin = 0;
+
+export const createInvoiceBodyLinesItemUnitPriceMin = 0;
+
+
+
+
+export const CreateInvoiceBody = zod.object({
+  "customerId": zod.string(),
+  "warehouseId": zod.string(),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "productId": zod.string(),
+  "quantity": zod.number().gt(createInvoiceBodyLinesItemQuantityExclusiveMin),
+  "unitPrice": zod.number().min(createInvoiceBodyLinesItemUnitPriceMin)
+})).min(1)
+})
+
+export const CreateInvoiceResponse = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Post an invoice and deduct stock
+ */
+export const PostInvoiceParams = zod.object({
+  "invoiceId": zod.coerce.string()
+})
+
+export const PostInvoiceResponse = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
