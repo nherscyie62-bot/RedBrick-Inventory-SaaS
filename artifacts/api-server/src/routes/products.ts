@@ -1,11 +1,11 @@
 import { Router, type IRouter } from "express";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import {
   CreateProductBody,
   CreateProductResponse,
   ListProductsResponse,
 } from "@workspace/api-zod";
-import { db, productsTable } from "@workspace/db";
+import { db, productsTable, tenantsTable } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
@@ -41,19 +41,49 @@ router.post("/products", async (req, res): Promise<void> => {
     return;
   }
 
-  const [product] = await db
-    .insert(productsTable)
-    .values({
-      tenantId: REDBRICK_TENANT_ID,
-      sku: parsed.data.sku,
-      name: parsed.data.name,
-      category: parsed.data.category,
-      unit: parsed.data.unit,
-      sellingPrice: parsed.data.sellingPrice,
-      reorderLevel: parsed.data.reorderLevel,
-      status: parsed.data.status ?? "active",
-    })
-    .returning();
+  const product = await db.transaction(async (tx) => {
+    // Serialize product creation for this tenant so concurrent requests cannot
+    // receive the same SKU. Existing non-SKU-prefixed codes are left untouched.
+    const [tenant] = await tx
+      .select({ id: tenantsTable.id })
+      .from(tenantsTable)
+      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+      .limit(1)
+      .for("update");
+
+    if (!tenant) return null;
+
+    const [lastSku] = await tx
+      .select({
+        value: sql<string>`coalesce(max(substring(${productsTable.sku} from '^SKU-([0-9]+)$')::numeric), 0)::text`,
+      })
+      .from(productsTable)
+      .where(eq(productsTable.tenantId, REDBRICK_TENANT_ID));
+
+    const nextNumber = BigInt(lastSku.value) + 1n;
+    const sku = `SKU-${nextNumber.toString().padStart(4, "0")}`;
+
+    const [created] = await tx
+      .insert(productsTable)
+      .values({
+        tenantId: REDBRICK_TENANT_ID,
+        sku,
+        name: parsed.data.name,
+        category: parsed.data.category,
+        unit: parsed.data.unit,
+        sellingPrice: parsed.data.sellingPrice,
+        reorderLevel: parsed.data.reorderLevel,
+        status: parsed.data.status ?? "active",
+      })
+      .returning();
+
+    return created ?? null;
+  });
+
+  if (!product) {
+    res.status(409).json({ error: "The product workspace is not available." });
+    return;
+  }
 
   res.status(201).json(
     CreateProductResponse.parse({

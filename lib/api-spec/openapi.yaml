@@ -949,6 +949,7 @@ components:
         sku:
           type: string
           minLength: 1
+          description: Product SKUs are assigned automatically by the server.
         name:
           type: string
           minLength: 1
@@ -965,7 +966,7 @@ components:
         status:
           type: string
           enum: [active, inactive]
-      required: [sku, name, category, unit, sellingPrice, reorderLevel]
+      required: [name, category, unit, sellingPrice, reorderLevel]
 
     Warehouse:
       type: object

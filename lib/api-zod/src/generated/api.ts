@@ -206,7 +206,7 @@ export const createProductBodyReorderLevelMin = 0;
 
 
 export const CreateProductBody = zod.object({
-  "sku": zod.string().min(1),
+  "sku": zod.string().min(1).optional().describe('Product SKUs are assigned automatically by the server.'),
   "name": zod.string().min(1),
   "category": zod.string(),
   "unit": zod.string(),

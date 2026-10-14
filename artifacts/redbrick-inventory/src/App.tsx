@@ -622,10 +622,123 @@ function ProductsPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ sku: '', name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' });
+  const [form, setForm] = useState({ name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' });
+  const [createdSku, setCreatedSku] = useState('');
   const filtered = useMemo(() => (products.data ?? []).filter((item) => `${item.sku} ${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase())), [products.data, search]);
-  const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: { ...form, sellingPrice: Number(form.sellingPrice), reorderLevel: Number(form.reorderLevel) } }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() }); setOpen(false); setForm({ sku: '', name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' }); } }); };
-  return <div className="rb-enter"><PageHeader eyebrow="Manage / product catalogue" title="Products" description="A single source of truth for what you sell, where it sits, and when to replenish." action={<Button onClick={() => setOpen(true)} data-testid="button-create-product"><Plus className="h-3.5 w-3.5" /> Add product</Button>} />{products.isError ? <QueryError /> : <TableFrame><div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Product catalogue</div><div className="mt-1 text-[11px] text-muted-foreground">{products.data?.length ?? 0} sellable items</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search products..." /></div><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Product</th><th className="px-4 py-3 font-medium">Category</th><th className="px-4 py-3 font-medium">Unit</th><th className="px-4 py-3 font-medium">Selling price</th><th className="px-4 py-3 font-medium">On hand</th><th className="px-4 py-3 font-medium">Reorder at</th><th className="px-5 py-3 font-medium">Status</th></tr></thead><tbody className="divide-y divide-border">{products.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}{!products.isLoading && filtered.map((product) => <tr key={product.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-product-${product.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{product.sku}</div><div className="mt-1 font-bold">{product.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{product.category || 'General'}</td><td className="px-4 py-3.5 text-muted-foreground">{product.unit}</td><td className="px-4 py-3.5 font-mono font-medium">{formatMoney(product.sellingPrice)}</td><td className={`px-4 py-3.5 font-mono font-medium ${product.stockOnHand <= product.reorderLevel ? 'text-[#b87826]' : ''}`}>{product.stockOnHand}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-5 py-3.5"><StatusPill status={product.status} /></td></tr>)}{!products.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={Package} title={search ? 'No matching products' : 'Your product catalogue is empty'} description={search ? 'Try another SKU, name, or category.' : 'Add a product to start tracking stock and sales.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add product</Button> : undefined} /></td></tr>}</tbody></table></TableFrame>}{open && <Modal title="Add product" description="Add a sellable item to your catalogue." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="SKU" required value={form.sku} onChange={(event) => setForm({ ...form, sku: event.target.value })} placeholder="BRK-2401" /><Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" /><Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Selling price" type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="12.50" /><Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" /></div>{create.isError && <QueryError message="Product could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.sku || !form.name} data-testid="button-save-product">{create.isPending ? 'Saving…' : 'Save product'}</Button></div></form></Modal>}</div>;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    create.mutate(
+      { data: { ...form, sellingPrice: Number(form.sellingPrice), reorderLevel: Number(form.reorderLevel) } },
+      {
+        onSuccess: (product) => {
+          setCreatedSku(product.sku);
+          queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          setOpen(false);
+          setForm({ name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '' });
+        },
+      },
+    );
+  };
+
+  return (
+    <div className="rb-enter">
+      <PageHeader
+        eyebrow="Manage / product catalogue"
+        title="Products"
+        description="A single source of truth for what you sell, where it sits, and when to replenish."
+        action={<Button onClick={() => { setCreatedSku(''); setOpen(true); }} data-testid="button-create-product"><Plus className="h-3.5 w-3.5" /> Add product</Button>}
+      />
+      {createdSku && (
+        <div role="status" aria-live="polite" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3">
+          <div>
+            <div className="text-[12px] font-bold">Product added</div>
+            <div className="mt-0.5 text-[11px] text-muted-foreground">Use this SKU when recording stock and sales.</div>
+          </div>
+          <code className="rounded-md bg-background px-2.5 py-1.5 font-mono text-[12px] font-bold text-primary">{createdSku}</code>
+        </div>
+      )}
+      {products.isError ? <QueryError /> : (
+        <TableFrame>
+          <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center">
+            <div>
+              <div className="text-sm font-extrabold">Product catalogue</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">{products.data?.length ?? 0} sellable items</div>
+            </div>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search products..." />
+          </div>
+          <table className="w-full min-w-[760px] text-left">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">
+                <th className="px-5 py-3 font-medium">Product</th>
+                <th className="px-4 py-3 font-medium">Category</th>
+                <th className="px-4 py-3 font-medium">Unit</th>
+                <th className="px-4 py-3 font-medium">Selling price</th>
+                <th className="px-4 py-3 font-medium">On hand</th>
+                <th className="px-4 py-3 font-medium">Reorder at</th>
+                <th className="px-5 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {products.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
+              {!products.isLoading && filtered.map((product) => (
+                <tr key={product.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-product-${product.id}`}>
+                  <td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{product.sku}</div><div className="mt-1 font-bold">{product.name}</div></td>
+                  <td className="px-4 py-3.5 text-muted-foreground">{product.category || 'General'}</td>
+                  <td className="px-4 py-3.5 text-muted-foreground">{product.unit}</td>
+                  <td className="px-4 py-3.5 font-mono font-medium">{formatMoney(product.sellingPrice)}</td>
+                  <td className={`px-4 py-3.5 font-mono font-medium ${product.stockOnHand <= product.reorderLevel ? 'text-[#b87826]' : ''}`}>{product.stockOnHand}</td>
+                  <td className="px-4 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td>
+                  <td className="px-5 py-3.5"><StatusPill status={product.status} /></td>
+                </tr>
+              ))}
+              {!products.isLoading && filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7}>
+                    <EmptyState
+                      icon={Package}
+                      title={search ? 'No matching products' : 'Your product catalogue is empty'}
+                      description={search ? 'Try another SKU, name, or category.' : 'Add a product to start tracking stock and sales.'}
+                      action={!search ? <Button onClick={() => { setCreatedSku(''); setOpen(true); }}><Plus className="h-3.5 w-3.5" /> Add product</Button> : undefined}
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </TableFrame>
+      )}
+      {open && (
+        <Modal title="Add product" description="Add a sellable item to your catalogue." onClose={() => setOpen(false)}>
+          <form onSubmit={submit} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="block space-y-1.5" role="group" aria-label="SKU generated automatically">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">SKU</span>
+                <div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 text-[12px]">
+                  <span className="font-mono font-bold text-primary">SKU-</span>
+                  <span className="ml-1 text-muted-foreground">number assigned on save</span>
+                </div>
+                <p className="text-[10px] leading-4 text-muted-foreground">Generated automatically for this product.</p>
+              </div>
+              <Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" />
+              <Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Selling price" type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="12.50" />
+              <Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" />
+            </div>
+            {create.isError && <QueryError message="Product could not be created. Check the details and try again." />}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={create.isPending || !form.name.trim()} data-testid="button-save-product">{create.isPending ? 'Saving…' : 'Save product'}</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
 }
 
 function WarehousesPage() {

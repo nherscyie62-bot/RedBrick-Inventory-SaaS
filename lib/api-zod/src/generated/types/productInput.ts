@@ -8,8 +8,11 @@
 import type { ProductInputStatus } from './productInputStatus';
 
 export interface ProductInput {
-  /** @minLength 1 */
-  sku: string;
+  /**
+     * Product SKUs are assigned automatically by the server.
+     * @minLength 1
+     */
+  sku?: string;
   /** @minLength 1 */
   name: string;
   category: string;
