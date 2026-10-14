@@ -4,6 +4,7 @@ import {
   CreateInventoryMovementBody,
   CreateInventoryMovementResponse,
   GetInventorySummaryResponse,
+  ListInventoryBalancesResponse,
   ListInventoryMovementsResponse,
 } from "@workspace/api-zod";
 import {
@@ -22,7 +23,7 @@ import { REDBRICK_TENANT_ID } from "../lib/tenant";
 const router: IRouter = Router();
 
 const movementSign = (movementType: string) =>
-  movementType === "stock_out" ? -1 : 1;
+  movementType === "stock_out" || movementType === "defective_out" ? -1 : 1;
 
 async function movementResponse(id: string) {
   const [movement] = await db
@@ -111,6 +112,22 @@ router.get("/inventory/summary", async (_req, res): Promise<void> => {
       warehouses,
     }),
   );
+});
+
+router.get("/inventory/balances", async (_req, res): Promise<void> => {
+  const balances = await db.select({
+    productId: productsTable.id, productName: productsTable.name,
+    productSku: productsTable.sku, productUnit: productsTable.unit,
+    warehouseId: warehousesTable.id, warehouseName: warehousesTable.name,
+    quantity: inventoryBalancesTable.quantity, averageCost: inventoryBalancesTable.averageCost,
+  }).from(inventoryBalancesTable)
+    .innerJoin(productsTable, eq(productsTable.id, inventoryBalancesTable.productId))
+    .innerJoin(warehousesTable, eq(warehousesTable.id, inventoryBalancesTable.warehouseId))
+    .where(and(
+      eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      sql`${inventoryBalancesTable.quantity} > 0`,
+    )).orderBy(productsTable.name, warehousesTable.name);
+  res.json(ListInventoryBalancesResponse.parse(balances));
 });
 
 router.get("/inventory/movements", async (_req, res): Promise<void> => {

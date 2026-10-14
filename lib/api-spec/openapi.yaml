@@ -16,6 +16,10 @@ tags:
   - name: warehouses
   - name: inventory
   - name: invoices
+  - name: returns
+  - name: writeoffs
+  - name: promotions
+  - name: storage
 
 paths:
   /healthz:
@@ -211,6 +215,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/InventorySummary"
 
+  /inventory/balances:
+    get:
+      operationId: listInventoryBalances
+      tags: [inventory]
+      summary: List sellable quantities and average cost by warehouse and product
+      responses:
+        "200":
+          description: Warehouse-level sellable stock
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryBalance"
+
   /inventory/movements:
     get:
       operationId: listInventoryMovements
@@ -381,6 +400,272 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Invoice"
+
+  /returns/eligible-invoices:
+    get:
+      operationId: getReturnableInvoices
+      tags: [returns]
+      summary: List posted invoices with quantities still returnable
+      responses:
+        "200":
+          description: Returnable invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReturnableInvoice"
+
+  /returns:
+    get:
+      operationId: listCustomerReturns
+      tags: [returns]
+      summary: List posted customer returns
+      responses:
+        "200":
+          description: Returns and stock dispositions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerReturn"
+    post:
+      operationId: createCustomerReturn
+      tags: [returns]
+      summary: Post an invoice-linked return and account credit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerReturnInput"
+      responses:
+        "201":
+          description: Posted return
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerReturn"
+
+  /writeoffs:
+    get:
+      operationId: listWriteoffs
+      tags: [writeoffs]
+      summary: List write-off requests and approvals
+      responses:
+        "200":
+          description: Write-offs with evidence
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Writeoff"
+    post:
+      operationId: createWriteoff
+      tags: [writeoffs]
+      summary: Submit a documented write-off for approval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WriteoffInput"
+      responses:
+        "201":
+          description: Pending write-off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Writeoff"
+
+  /writeoffs/defective-stock:
+    get:
+      operationId: listDefectiveStock
+      tags: [writeoffs]
+      summary: List quarantined returned stock available for disposal
+      responses:
+        "200":
+          description: Defective stock quantities by warehouse
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DefectiveStock"
+
+  /writeoffs/{writeoffId}/approve:
+    post:
+      operationId: approveWriteoff
+      tags: [writeoffs]
+      summary: Approve a write-off and atomically post disposal
+      parameters:
+        - name: writeoffId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Posted write-off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Writeoff"
+
+  /writeoffs/{writeoffId}/reject:
+    post:
+      operationId: rejectWriteoff
+      tags: [writeoffs]
+      summary: Reject a pending write-off request
+      parameters:
+        - name: writeoffId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WriteoffApprovalInput"
+      responses:
+        "200":
+          description: Rejected request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Writeoff"
+
+  /writeoffs/{writeoffId}/reverse:
+    post:
+      operationId: reverseWriteoff
+      tags: [writeoffs]
+      summary: Restore stock from a posted write-off with a documented reason
+      parameters:
+        - name: writeoffId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WriteoffApprovalInput" }
+      responses:
+        "200":
+          description: Reversed write-off
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Writeoff" }
+
+  /promotions:
+    get:
+      operationId: listPromotions
+      tags: [promotions]
+      summary: List promotional stock distributions
+      responses:
+        "200":
+          description: Campaigns and posted giveaway stock
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Promotion"
+    post:
+      operationId: createPromotion
+      tags: [promotions]
+      summary: Post a promotional stock distribution
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PromotionInput"
+      responses:
+        "201":
+          description: Posted campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Promotion"
+
+  /promotions/{promotionId}/reverse:
+    post:
+      operationId: reversePromotion
+      tags: [promotions]
+      summary: Restore stock from a posted promotion with a documented reason
+      parameters:
+        - name: promotionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WriteoffApprovalInput" }
+      responses:
+        "200":
+          description: Reversed promotional stock movement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Promotion" }
+
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [storage]
+      summary: Request a private write-off evidence upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Tenant-owned signed upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+
+  /storage/uploads/{uploadId}/complete:
+    post:
+      operationId: completeUpload
+      tags: [storage]
+      summary: Verify an uploaded file before it can be attached
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Verified upload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompletedStorageUpload"
+
+  /storage/objects/{objectPath}:
+    get:
+      operationId: getStoredObject
+      tags: [storage]
+      summary: Serve private files to their authenticated tenant
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Private evidence document
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
 
 components:
   schemas:
@@ -556,7 +841,7 @@ components:
           type: string
         type:
           type: string
-          enum: [invoice, payment, stock, return, writeoff, promotion, setting]
+          enum: [invoice, payment, stock, return, writeoff, writeoff.reversal, promotion, promotion.reversal, setting]
         title:
           type: string
         description:
@@ -782,6 +1067,19 @@ components:
             $ref: "#/components/schemas/InventoryWarehouse"
       required: [totalItems, lowStockItems, stockValue, products, warehouses]
 
+    InventoryBalance:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        productSku: { type: string }
+        productUnit: { type: string }
+        warehouseId: { type: string, format: uuid }
+        warehouseName: { type: string }
+        quantity: { type: number }
+        averageCost: { type: number }
+      required: [productId, productName, productSku, productUnit, warehouseId, warehouseName, quantity, averageCost]
+
     InventoryMovement:
       type: object
       properties:
@@ -797,7 +1095,7 @@ components:
           type: string
         movementType:
           type: string
-          enum: [opening, stock_in, stock_out, adjustment]
+          enum: [opening, stock_in, stock_out, adjustment, defective_in, defective_out]
         quantity:
           type: number
         unitCost:
@@ -888,6 +1186,10 @@ components:
           type: number
         amountPaid:
           type: number
+        creditedAmount:
+          type: number
+        outstandingAmount:
+          type: number
         notes:
           type: string
         lines:
@@ -897,7 +1199,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, number, customerId, customerName, warehouseId, warehouseName, status, issueDate, dueDate, subtotal, discountAmount, taxAmount, total, amountPaid, notes, lines, createdAt]
+      required: [id, number, customerId, customerName, warehouseId, warehouseName, status, issueDate, dueDate, subtotal, discountAmount, taxAmount, total, amountPaid, creditedAmount, outstandingAmount, notes, lines, createdAt]
 
     InvoiceLineInput:
       type: object
@@ -1027,7 +1329,7 @@ components:
           type: string
         type:
           type: string
-          enum: [invoice, payment]
+          enum: [invoice, payment, return]
         date:
           type: string
         reference:
@@ -1076,3 +1378,269 @@ components:
           items:
             $ref: "#/components/schemas/StatementEntry"
       required: [customerId, customerName, customerCode, phone, email, currency, fromDate, toDate, openingBalance, totalDebits, totalCredits, closingBalance, currentBalance, entries]
+
+    ReturnLineInput:
+      type: object
+      properties:
+        invoiceLineId: { type: string, format: uuid }
+        quantity: { type: number, exclusiveMinimum: 0 }
+        disposition: { type: string, enum: [resellable, defective] }
+      required: [invoiceLineId, quantity, disposition]
+
+    CustomerReturnInput:
+      type: object
+      properties:
+        invoiceId: { type: string, format: uuid }
+        returnDate: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        reason: { type: string, enum: [wrong_item, damaged, quality_issue, customer_changed_mind, other] }
+        notes: { type: string }
+        idempotencyKey: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ReturnLineInput" }
+      required: [invoiceId, returnDate, reason, notes, idempotencyKey, lines]
+
+    ReturnableInvoiceLine:
+      type: object
+      properties:
+        invoiceLineId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        description: { type: string }
+        quantity: { type: number }
+        returnedQuantity: { type: number }
+        returnableQuantity: { type: number }
+        unitPrice: { type: number }
+      required: [invoiceLineId, productId, productName, description, quantity, returnedQuantity, returnableQuantity, unitPrice]
+
+    ReturnableInvoice:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        warehouseName: { type: string }
+        issueDate: { type: string }
+        total: { type: number }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/ReturnableInvoiceLine" }
+      required: [id, number, customerId, customerName, warehouseName, issueDate, total, lines]
+
+    CustomerReturnLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        invoiceLineId: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        description: { type: string }
+        quantity: { type: number }
+        disposition: { type: string, enum: [resellable, defective] }
+        unitPrice: { type: number }
+        grossAmount: { type: number }
+      required: [id, invoiceLineId, productId, productName, description, quantity, disposition, unitPrice, grossAmount]
+
+    CustomerReturn:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        invoiceId: { type: string, format: uuid }
+        invoiceNumber: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        warehouseName: { type: string }
+        returnDate: { type: string }
+        reason: { type: string, enum: [wrong_item, damaged, quality_issue, customer_changed_mind, other] }
+        notes: { type: string }
+        subtotal: { type: number }
+        creditAmount: { type: number }
+        status: { type: string, enum: [posted] }
+        actor: { type: string }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerReturnLine" }
+        createdAt: { type: string, format: date-time }
+      required: [id, number, invoiceId, invoiceNumber, customerId, customerName, warehouseName, returnDate, reason, notes, subtotal, creditAmount, status, actor, lines, createdAt]
+
+    WriteoffLineInput:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        inventoryCondition: { type: string, enum: [sellable, defective] }
+        quantity: { type: number, exclusiveMinimum: 0 }
+      required: [productId, inventoryCondition, quantity]
+
+    WriteoffInput:
+      type: object
+      properties:
+        warehouseId: { type: string, format: uuid }
+        reason: { type: string, enum: [damaged, expired, obsolete, missing, other] }
+        notes: { type: string }
+        idempotencyKey: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/WriteoffLineInput" }
+        uploadIds:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, format: uuid }
+      required: [warehouseId, reason, notes, idempotencyKey, lines, uploadIds]
+
+    WriteoffApprovalInput:
+      type: object
+      properties:
+        reason: { type: string, minLength: 1 }
+      required: [reason]
+
+    WriteoffLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        inventoryCondition: { type: string, enum: [sellable, defective] }
+        quantity: { type: number }
+        unitCost: { type: number }
+      required: [id, productId, productName, inventoryCondition, quantity, unitCost]
+
+    DefectiveStock:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        warehouseId: { type: string, format: uuid }
+        warehouseName: { type: string }
+        quantity: { type: number }
+        averageCost: { type: number }
+      required: [productId, productName, warehouseId, warehouseName, quantity, averageCost]
+
+    WriteoffAttachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        uploadId: { type: string, format: uuid }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+        objectPath: { type: string }
+      required: [id, uploadId, fileName, contentType, sizeBytes, objectPath]
+
+    Writeoff:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        warehouseId: { type: string, format: uuid }
+        warehouseName: { type: string }
+        status: { type: string, enum: [pending_approval, posted, rejected, reversed] }
+        reason: { type: string, enum: [damaged, expired, obsolete, missing, other] }
+        notes: { type: string }
+        rejectionReason: { type: string }
+        totalCost: { type: number }
+        requestedBy: { type: string }
+        approvedBy: { type: ["string", "null"] }
+        approvedAt: { type: ["string", "null"], format: date-time }
+        rejectedBy: { type: ["string", "null"] }
+        rejectedAt: { type: ["string", "null"], format: date-time }
+        reversalReason: { type: string }
+        reversedBy: { type: ["string", "null"] }
+        reversedAt: { type: ["string", "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/WriteoffLine" }
+        attachments:
+          type: array
+          items: { $ref: "#/components/schemas/WriteoffAttachment" }
+      required: [id, number, warehouseId, warehouseName, status, reason, notes, rejectionReason, totalCost, requestedBy, approvedBy, approvedAt, rejectedBy, rejectedAt, reversalReason, reversedBy, reversedAt, createdAt, lines, attachments]
+
+    PromotionLineInput:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        quantity: { type: number, exclusiveMinimum: 0 }
+      required: [productId, warehouseId, quantity]
+
+    PromotionInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        destination: { type: string }
+        campaignDate: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        notes: { type: string }
+        idempotencyKey: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PromotionLineInput" }
+      required: [name, destination, campaignDate, notes, idempotencyKey, lines]
+
+    PromotionLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        warehouseId: { type: string, format: uuid }
+        warehouseName: { type: string }
+        quantity: { type: number }
+        unitCost: { type: number }
+        totalCost: { type: number }
+      required: [id, productId, productName, warehouseId, warehouseName, quantity, unitCost, totalCost]
+
+    Promotion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        name: { type: string }
+        destination: { type: string }
+        campaignDate: { type: string }
+        notes: { type: string }
+        status: { type: string, enum: [posted, reversed] }
+        totalCost: { type: number }
+        actor: { type: string }
+        createdAt: { type: string, format: date-time }
+        reversalReason: { type: string }
+        reversedBy: { type: ["string", "null"] }
+        reversedAt: { type: ["string", "null"], format: date-time }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/PromotionLine" }
+      required: [id, number, name, destination, campaignDate, notes, status, totalCost, actor, createdAt, reversalReason, reversedBy, reversedAt, lines]
+
+    UploadUrlRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+        contentType: { type: string, enum: [application/pdf, image/jpeg, image/png, image/webp] }
+      required: [name, size, contentType]
+
+    UploadUrlResponse:
+      type: object
+      properties:
+        uploadId: { type: string, format: uuid }
+        uploadURL: { type: string, format: uri }
+        objectPath: { type: string }
+      required: [uploadId, uploadURL, objectPath]
+
+    CompletedStorageUpload:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        objectPath: { type: string }
+        fileName: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: integer }
+      required: [id, objectPath, fileName, contentType, sizeBytes]

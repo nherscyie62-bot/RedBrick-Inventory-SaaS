@@ -62,6 +62,7 @@ export const invoicesTable = pgTable(
     })
       .notNull()
       .default(0),
+    creditedAmount: numeric("credited_amount", { precision: 19, scale: 4, mode: "number" }).notNull().default(0),
     notes: text("notes").notNull().default(""),
     createdByProfileId: uuid("created_by_profile_id").references(
       () => profilesTable.id,

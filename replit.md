@@ -42,7 +42,7 @@ Multi-tenant inventory, sales and receivables operations software for companies 
 
 ## Product
 
-The development slice provides a live operations dashboard, tenant context/settings, customers, products, warehouses, an inventory movement ledger, printable invoice drafts with atomic stock-deducting posting, and customer receipts with invoice allocations, payment history and printable running-balance statements. Returns, write-offs, promotions and reporting remain entry points for later development. Receipts record payments received by staff; this is not an online payment gateway.
+The development slice provides a live operations dashboard, tenant context/settings, customers, products, warehouses, an inventory movement ledger, printable invoice drafts with atomic stock-deducting posting, and customer receipts with invoice allocations, payment history and printable running-balance statements. Returns are linked to posted invoice lines and issue account credits while classifying returned stock as resellable or defective. Write-off requests require private supporting evidence and an approval, rejection or reversal action; promotional stock distributions are costed, audited and reversible. Reporting remains an entry point for later development. Receipts record payments received by staff; this is not an online payment gateway.
 
 ## User preferences
 

@@ -9,6 +9,10 @@ import inventoryRouter from "./inventory";
 import invoicesRouter from "./invoices";
 import paymentsRouter from "./payments";
 import statementsRouter from "./statements";
+import returnsRouter from "./returns";
+import writeoffsRouter from "./writeoffs";
+import promotionsRouter from "./promotions";
+import storageRouter from "./storage";
 import { requireAuth } from "../middlewares/auth";
 
 const router: IRouter = Router();
@@ -24,5 +28,9 @@ router.use(inventoryRouter);
 router.use(invoicesRouter);
 router.use(paymentsRouter);
 router.use(statementsRouter);
+router.use(returnsRouter);
+router.use(writeoffsRouter);
+router.use(promotionsRouter);
+router.use(storageRouter);
 
 export default router;

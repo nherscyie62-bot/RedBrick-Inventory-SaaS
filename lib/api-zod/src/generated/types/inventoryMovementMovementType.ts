@@ -14,4 +14,6 @@ export const InventoryMovementMovementType = {
   stock_in: 'stock_in',
   stock_out: 'stock_out',
   adjustment: 'adjustment',
+  defective_in: 'defective_in',
+  defective_out: 'defective_out',
 } as const;

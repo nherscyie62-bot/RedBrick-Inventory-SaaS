@@ -121,7 +121,7 @@ export const GetDashboardSummaryResponse = zod.object({
  */
 export const GetDashboardActivityResponseItem = zod.object({
   "id": zod.string(),
-  "type": zod.enum(['invoice', 'payment', 'stock', 'return', 'writeoff', 'promotion', 'setting']),
+  "type": zod.enum(['invoice', 'payment', 'stock', 'return', 'writeoff', 'writeoff.reversal', 'promotion', 'promotion.reversal', 'setting']),
   "title": zod.string(),
   "description": zod.string(),
   "amount": zod.number().nullable(),
@@ -299,6 +299,22 @@ export const GetInventorySummaryResponse = zod.object({
 
 
 /**
+ * @summary List sellable quantities and average cost by warehouse and product
+ */
+export const ListInventoryBalancesResponseItem = zod.object({
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "productSku": zod.string(),
+  "productUnit": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "averageCost": zod.number()
+})
+export const ListInventoryBalancesResponse = zod.array(ListInventoryBalancesResponseItem)
+
+
+/**
  * @summary List inventory movements
  */
 export const ListInventoryMovementsResponseItem = zod.object({
@@ -307,7 +323,7 @@ export const ListInventoryMovementsResponseItem = zod.object({
   "productName": zod.string(),
   "warehouseId": zod.string(),
   "warehouseName": zod.string(),
-  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment']),
+  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment', 'defective_in', 'defective_out']),
   "quantity": zod.number(),
   "unitCost": zod.number(),
   "reference": zod.string(),
@@ -343,7 +359,7 @@ export const CreateInventoryMovementResponse = zod.object({
   "productName": zod.string(),
   "warehouseId": zod.string(),
   "warehouseName": zod.string(),
-  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment']),
+  "movementType": zod.enum(['opening', 'stock_in', 'stock_out', 'adjustment', 'defective_in', 'defective_out']),
   "quantity": zod.number(),
   "unitCost": zod.number(),
   "reference": zod.string(),
@@ -371,6 +387,8 @@ export const ListInvoicesResponseItem = zod.object({
   "taxAmount": zod.number(),
   "total": zod.number(),
   "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "id": zod.string(),
@@ -424,6 +442,8 @@ export const CreateInvoiceResponse = zod.object({
   "taxAmount": zod.number(),
   "total": zod.number(),
   "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "id": zod.string(),
@@ -460,6 +480,8 @@ export const GetInvoiceResponse = zod.object({
   "taxAmount": zod.number(),
   "total": zod.number(),
   "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "id": zod.string(),
@@ -579,7 +601,7 @@ export const GetCustomerStatementResponse = zod.object({
   "currentBalance": zod.number(),
   "entries": zod.array(zod.object({
   "id": zod.string(),
-  "type": zod.enum(['invoice', 'payment']),
+  "type": zod.enum(['invoice', 'payment', 'return']),
   "date": zod.string(),
   "reference": zod.string(),
   "description": zod.string(),
@@ -612,6 +634,8 @@ export const PostInvoiceResponse = zod.object({
   "taxAmount": zod.number(),
   "total": zod.number(),
   "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "id": zod.string(),
@@ -624,5 +648,556 @@ export const PostInvoiceResponse = zod.object({
 })),
   "createdAt": zod.coerce.date()
 })
+
+
+/**
+ * @summary List posted invoices with quantities still returnable
+ */
+export const GetReturnableInvoicesResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "warehouseName": zod.string(),
+  "issueDate": zod.string(),
+  "total": zod.number(),
+  "lines": zod.array(zod.object({
+  "invoiceLineId": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "returnedQuantity": zod.number(),
+  "returnableQuantity": zod.number(),
+  "unitPrice": zod.number()
+}))
+})
+export const GetReturnableInvoicesResponse = zod.array(GetReturnableInvoicesResponseItem)
+
+
+/**
+ * @summary List posted customer returns
+ */
+export const ListCustomerReturnsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "invoiceId": zod.string().uuid(),
+  "invoiceNumber": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "warehouseName": zod.string(),
+  "returnDate": zod.string(),
+  "reason": zod.enum(['wrong_item', 'damaged', 'quality_issue', 'customer_changed_mind', 'other']),
+  "notes": zod.string(),
+  "subtotal": zod.number(),
+  "creditAmount": zod.number(),
+  "status": zod.enum(['posted']),
+  "actor": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "invoiceLineId": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "disposition": zod.enum(['resellable', 'defective']),
+  "unitPrice": zod.number(),
+  "grossAmount": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+export const ListCustomerReturnsResponse = zod.array(ListCustomerReturnsResponseItem)
+
+
+/**
+ * @summary Post an invoice-linked return and account credit
+ */
+export const createCustomerReturnBodyReturnDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createCustomerReturnBodyLinesItemQuantityExclusiveMin = 0;
+
+export const createCustomerReturnBodyLinesMax = 100;
+
+
+
+export const CreateCustomerReturnBody = zod.object({
+  "invoiceId": zod.string().uuid(),
+  "returnDate": zod.string().regex(createCustomerReturnBodyReturnDateRegExp),
+  "reason": zod.enum(['wrong_item', 'damaged', 'quality_issue', 'customer_changed_mind', 'other']),
+  "notes": zod.string(),
+  "idempotencyKey": zod.string().uuid(),
+  "lines": zod.array(zod.object({
+  "invoiceLineId": zod.string().uuid(),
+  "quantity": zod.number().gt(createCustomerReturnBodyLinesItemQuantityExclusiveMin),
+  "disposition": zod.enum(['resellable', 'defective'])
+})).min(1).max(createCustomerReturnBodyLinesMax)
+})
+
+export const CreateCustomerReturnResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "invoiceId": zod.string().uuid(),
+  "invoiceNumber": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "warehouseName": zod.string(),
+  "returnDate": zod.string(),
+  "reason": zod.enum(['wrong_item', 'damaged', 'quality_issue', 'customer_changed_mind', 'other']),
+  "notes": zod.string(),
+  "subtotal": zod.number(),
+  "creditAmount": zod.number(),
+  "status": zod.enum(['posted']),
+  "actor": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "invoiceLineId": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "disposition": zod.enum(['resellable', 'defective']),
+  "unitPrice": zod.number(),
+  "grossAmount": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List write-off requests and approvals
+ */
+export const ListWriteoffsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['pending_approval', 'posted', 'rejected', 'reversed']),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "rejectionReason": zod.string(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "rejectedBy": zod.string().nullable(),
+  "rejectedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number(),
+  "unitCost": zod.number()
+})),
+  "attachments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "uploadId": zod.string().uuid(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int(),
+  "objectPath": zod.string()
+}))
+})
+export const ListWriteoffsResponse = zod.array(ListWriteoffsResponseItem)
+
+
+/**
+ * @summary Submit a documented write-off for approval
+ */
+export const createWriteoffBodyLinesItemQuantityExclusiveMin = 0;
+
+export const createWriteoffBodyLinesMax = 100;
+
+export const createWriteoffBodyUploadIdsMax = 5;
+
+
+
+export const CreateWriteoffBody = zod.object({
+  "warehouseId": zod.string().uuid(),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "idempotencyKey": zod.string().uuid(),
+  "lines": zod.array(zod.object({
+  "productId": zod.string().uuid(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number().gt(createWriteoffBodyLinesItemQuantityExclusiveMin)
+})).min(1).max(createWriteoffBodyLinesMax),
+  "uploadIds": zod.array(zod.string().uuid()).min(1).max(createWriteoffBodyUploadIdsMax)
+})
+
+export const CreateWriteoffResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['pending_approval', 'posted', 'rejected', 'reversed']),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "rejectionReason": zod.string(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "rejectedBy": zod.string().nullable(),
+  "rejectedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number(),
+  "unitCost": zod.number()
+})),
+  "attachments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "uploadId": zod.string().uuid(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int(),
+  "objectPath": zod.string()
+}))
+})
+
+
+/**
+ * @summary List quarantined returned stock available for disposal
+ */
+export const ListDefectiveStockResponseItem = zod.object({
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "averageCost": zod.number()
+})
+export const ListDefectiveStockResponse = zod.array(ListDefectiveStockResponseItem)
+
+
+/**
+ * @summary Approve a write-off and atomically post disposal
+ */
+export const ApproveWriteoffParams = zod.object({
+  "writeoffId": zod.coerce.string().uuid()
+})
+
+export const ApproveWriteoffResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['pending_approval', 'posted', 'rejected', 'reversed']),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "rejectionReason": zod.string(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "rejectedBy": zod.string().nullable(),
+  "rejectedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number(),
+  "unitCost": zod.number()
+})),
+  "attachments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "uploadId": zod.string().uuid(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int(),
+  "objectPath": zod.string()
+}))
+})
+
+
+/**
+ * @summary Reject a pending write-off request
+ */
+export const RejectWriteoffParams = zod.object({
+  "writeoffId": zod.coerce.string().uuid()
+})
+
+
+
+
+export const RejectWriteoffBody = zod.object({
+  "reason": zod.string().min(1)
+})
+
+export const RejectWriteoffResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['pending_approval', 'posted', 'rejected', 'reversed']),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "rejectionReason": zod.string(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "rejectedBy": zod.string().nullable(),
+  "rejectedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number(),
+  "unitCost": zod.number()
+})),
+  "attachments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "uploadId": zod.string().uuid(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int(),
+  "objectPath": zod.string()
+}))
+})
+
+
+/**
+ * @summary Restore stock from a posted write-off with a documented reason
+ */
+export const ReverseWriteoffParams = zod.object({
+  "writeoffId": zod.coerce.string().uuid()
+})
+
+
+
+
+export const ReverseWriteoffBody = zod.object({
+  "reason": zod.string().min(1)
+})
+
+export const ReverseWriteoffResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['pending_approval', 'posted', 'rejected', 'reversed']),
+  "reason": zod.enum(['damaged', 'expired', 'obsolete', 'missing', 'other']),
+  "notes": zod.string(),
+  "rejectionReason": zod.string(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable(),
+  "approvedAt": zod.coerce.date().nullable(),
+  "rejectedBy": zod.string().nullable(),
+  "rejectedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "inventoryCondition": zod.enum(['sellable', 'defective']),
+  "quantity": zod.number(),
+  "unitCost": zod.number()
+})),
+  "attachments": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "uploadId": zod.string().uuid(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int(),
+  "objectPath": zod.string()
+}))
+})
+
+
+/**
+ * @summary List promotional stock distributions
+ */
+export const ListPromotionsResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "name": zod.string(),
+  "destination": zod.string(),
+  "campaignDate": zod.string(),
+  "notes": zod.string(),
+  "status": zod.enum(['posted', 'reversed']),
+  "totalCost": zod.number(),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "totalCost": zod.number()
+}))
+})
+export const ListPromotionsResponse = zod.array(ListPromotionsResponseItem)
+
+
+/**
+ * @summary Post a promotional stock distribution
+ */
+export const createPromotionBodyNameMax = 120;
+
+export const createPromotionBodyCampaignDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createPromotionBodyLinesItemQuantityExclusiveMin = 0;
+
+export const createPromotionBodyLinesMax = 100;
+
+
+
+export const CreatePromotionBody = zod.object({
+  "name": zod.string().min(1).max(createPromotionBodyNameMax),
+  "destination": zod.string(),
+  "campaignDate": zod.string().regex(createPromotionBodyCampaignDateRegExp),
+  "notes": zod.string(),
+  "idempotencyKey": zod.string().uuid(),
+  "lines": zod.array(zod.object({
+  "productId": zod.string().uuid(),
+  "warehouseId": zod.string().uuid(),
+  "quantity": zod.number().gt(createPromotionBodyLinesItemQuantityExclusiveMin)
+})).min(1).max(createPromotionBodyLinesMax)
+})
+
+export const CreatePromotionResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "name": zod.string(),
+  "destination": zod.string(),
+  "campaignDate": zod.string(),
+  "notes": zod.string(),
+  "status": zod.enum(['posted', 'reversed']),
+  "totalCost": zod.number(),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "totalCost": zod.number()
+}))
+})
+
+
+/**
+ * @summary Restore stock from a posted promotion with a documented reason
+ */
+export const ReversePromotionParams = zod.object({
+  "promotionId": zod.coerce.string().uuid()
+})
+
+
+
+
+export const ReversePromotionBody = zod.object({
+  "reason": zod.string().min(1)
+})
+
+export const ReversePromotionResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "name": zod.string(),
+  "destination": zod.string(),
+  "campaignDate": zod.string(),
+  "notes": zod.string(),
+  "status": zod.enum(['posted', 'reversed']),
+  "totalCost": zod.number(),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string().nullable(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "lines": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "totalCost": zod.number()
+}))
+})
+
+
+/**
+ * @summary Request a private write-off evidence upload
+ */
+export const requestUploadUrlBodyNameMax = 255;
+
+export const requestUploadUrlBodySizeMax = 10485760;
+
+
+
+export const RequestUploadUrlBody = zod.object({
+  "name": zod.string().min(1).max(requestUploadUrlBodyNameMax),
+  "size": zod.number().int().min(1).max(requestUploadUrlBodySizeMax),
+  "contentType": zod.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const RequestUploadUrlResponse = zod.object({
+  "uploadId": zod.string().uuid(),
+  "uploadURL": zod.string().url(),
+  "objectPath": zod.string()
+})
+
+
+/**
+ * @summary Verify an uploaded file before it can be attached
+ */
+export const CompleteUploadParams = zod.object({
+  "uploadId": zod.coerce.string().uuid()
+})
+
+export const CompleteUploadResponse = zod.object({
+  "id": zod.string().uuid(),
+  "objectPath": zod.string(),
+  "fileName": zod.string(),
+  "contentType": zod.string(),
+  "sizeBytes": zod.number().int()
+})
+
+
+/**
+ * @summary Serve private files to their authenticated tenant
+ */
+export const GetStoredObjectParams = zod.object({
+  "objectPath": zod.coerce.string()
+})
+
+export const GetStoredObjectResponse = zod.unknown()
 
 

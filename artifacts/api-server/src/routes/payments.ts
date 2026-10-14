@@ -95,7 +95,7 @@ router.post("/payments", async (req, res): Promise<void> => {
       if (!["issued", "partially_paid", "overdue"].includes(invoice.status)) {
         return { error: `${invoice.number} is not an open posted invoice`, status: 409 };
       }
-      if (allocation.amount > toUnits(invoice.total) - toUnits(invoice.amountPaid)) {
+      if (allocation.amount > toUnits(invoice.total) - toUnits(invoice.amountPaid) - toUnits(invoice.creditedAmount)) {
         return { error: `Allocation exceeds the outstanding balance on ${invoice.number}`, status: 409 };
       }
       invoices.set(invoice.id, invoice);
@@ -117,7 +117,7 @@ router.post("/payments", async (req, res): Promise<void> => {
     }).returning({ id: paymentsTable.id });
     for (const allocation of allocations) {
       const invoice = invoices.get(allocation.invoiceId)!;
-      const paid = toUnits(invoice.amountPaid) + allocation.amount;
+      const paid = toUnits(invoice.amountPaid) + allocation.amount + toUnits(invoice.creditedAmount);
       await tx.insert(paymentAllocationsTable).values({
         paymentId: payment.id, invoiceId: allocation.invoiceId, amount: unitsNumber(allocation.amount),
       });

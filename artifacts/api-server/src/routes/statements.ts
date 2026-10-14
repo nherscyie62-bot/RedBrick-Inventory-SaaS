@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { GetCustomerStatementQueryParams, GetCustomerStatementResponse } from "@workspace/api-zod";
-import { customersTable, db, invoicesTable, paymentsTable, tenantsTable } from "@workspace/db";
+import { customerReturnsTable, customersTable, db, invoicesTable, paymentsTable, tenantsTable } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsNumber, validCalendarDate } from "../lib/money";
 
@@ -28,6 +28,14 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
     const payments = await tx.select().from(paymentsTable).where(and(
       eq(paymentsTable.tenantId, REDBRICK_TENANT_ID), eq(paymentsTable.customerId, customerId),
     ));
+    const returns = await tx.select({
+      id: customerReturnsTable.id, number: customerReturnsTable.number,
+      returnDate: customerReturnsTable.returnDate, createdAt: customerReturnsTable.createdAt,
+      reason: customerReturnsTable.reason, creditAmount: customerReturnsTable.creditAmount,
+    }).from(customerReturnsTable).where(and(
+      eq(customerReturnsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(customerReturnsTable.customerId, customerId), eq(customerReturnsTable.status, "posted"),
+    ));
     const ledger = [
       ...invoices.map((row) => ({
         id: row.id, type: "invoice" as const, date: row.issueDate, createdAt: row.createdAt,
@@ -38,6 +46,11 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
         id: row.id, type: "payment" as const, date: row.paymentDate, createdAt: row.createdAt,
         reference: row.number, description: `${row.method.replaceAll("_", " ")} payment${row.reference ? ` · ${row.reference}` : ""}`,
         debit: 0n, credit: toUnits(row.amount),
+      })),
+      ...returns.map((row) => ({
+        id: row.id, type: "return" as const, date: row.returnDate, createdAt: row.createdAt,
+        reference: row.number, description: `Invoice return credit · ${row.reason.replaceAll("_", " ")}`,
+        debit: 0n, credit: toUnits(row.creditAmount),
       })),
     ].sort((a, b) => a.date.localeCompare(b.date) ||
       a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));

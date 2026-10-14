@@ -12,4 +12,5 @@ export type StatementEntryType = typeof StatementEntryType[keyof typeof Statemen
 export const StatementEntryType = {
   invoice: 'invoice',
   payment: 'payment',
+  return: 'return',
 } as const;

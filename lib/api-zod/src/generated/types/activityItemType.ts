@@ -15,6 +15,8 @@ export const ActivityItemType = {
   stock: 'stock',
   return: 'return',
   writeoff: 'writeoff',
+  writeoffreversal: 'writeoff.reversal',
   promotion: 'promotion',
+  promotionreversal: 'promotion.reversal',
   setting: 'setting',
 } as const;

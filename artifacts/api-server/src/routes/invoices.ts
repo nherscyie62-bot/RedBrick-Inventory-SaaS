@@ -44,6 +44,7 @@ async function invoiceResponse(id: string) {
       taxAmount: invoicesTable.taxAmount,
       total: invoicesTable.total,
       amountPaid: invoicesTable.amountPaid,
+      creditedAmount: invoicesTable.creditedAmount,
       notes: invoicesTable.notes,
       createdAt: invoicesTable.createdAt,
     })
@@ -75,12 +76,14 @@ async function invoiceResponse(id: string) {
     .where(eq(invoiceLinesTable.invoiceId, id));
 
   const today = new Date().toISOString().slice(0, 10);
-  const status =
-    ["issued", "partially_paid"].includes(invoice.status) && invoice.dueDate < today
-      ? "overdue"
-      : invoice.status;
+  const openBalance = toUnits(invoice.total) - toUnits(invoice.amountPaid) - toUnits(invoice.creditedAmount);
+  const outstandingAmount = unitsNumber(openBalance > 0n ? openBalance : 0n);
+  const status = ["draft", "cancelled"].includes(invoice.status) ? invoice.status
+    : openBalance <= 0n ? "paid"
+      : invoice.dueDate < today ? "overdue"
+        : toUnits(invoice.amountPaid) + toUnits(invoice.creditedAmount) > 0n ? "partially_paid" : "issued";
 
-  return { ...invoice, status, lines };
+  return { ...invoice, status, outstandingAmount, lines };
 }
 
 router.get("/invoices", async (_req, res): Promise<void> => {

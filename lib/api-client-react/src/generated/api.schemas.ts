@@ -85,7 +85,9 @@ export const ActivityItemType = {
   stock: 'stock',
   return: 'return',
   writeoff: 'writeoff',
+  writeoffreversal: 'writeoff.reversal',
   promotion: 'promotion',
+  promotionreversal: 'promotion.reversal',
   setting: 'setting',
 } as const;
 
@@ -229,6 +231,17 @@ export interface InventorySummary {
   warehouses: InventoryWarehouse[];
 }
 
+export interface InventoryBalance {
+  productId: string;
+  productName: string;
+  productSku: string;
+  productUnit: string;
+  warehouseId: string;
+  warehouseName: string;
+  quantity: number;
+  averageCost: number;
+}
+
 export type InventoryMovementMovementType = typeof InventoryMovementMovementType[keyof typeof InventoryMovementMovementType];
 
 
@@ -237,6 +250,8 @@ export const InventoryMovementMovementType = {
   stock_in: 'stock_in',
   stock_out: 'stock_out',
   adjustment: 'adjustment',
+  defective_in: 'defective_in',
+  defective_out: 'defective_out',
 } as const;
 
 export interface InventoryMovement {
@@ -313,6 +328,8 @@ export interface Invoice {
   taxAmount: number;
   total: number;
   amountPaid: number;
+  creditedAmount: number;
+  outstandingAmount: number;
   notes: string;
   lines: InvoiceLine[];
   createdAt: string;
@@ -411,6 +428,7 @@ export type StatementEntryType = typeof StatementEntryType[keyof typeof Statemen
 export const StatementEntryType = {
   invoice: 'invoice',
   payment: 'payment',
+  return: 'return',
 } as const;
 
 export interface StatementEntry {
@@ -441,6 +459,359 @@ export interface CustomerStatement {
   closingBalance: number;
   currentBalance: number;
   entries: StatementEntry[];
+}
+
+export type ReturnLineInputDisposition = typeof ReturnLineInputDisposition[keyof typeof ReturnLineInputDisposition];
+
+
+export const ReturnLineInputDisposition = {
+  resellable: 'resellable',
+  defective: 'defective',
+} as const;
+
+export interface ReturnLineInput {
+  invoiceLineId: string;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+  disposition: ReturnLineInputDisposition;
+}
+
+export type CustomerReturnInputReason = typeof CustomerReturnInputReason[keyof typeof CustomerReturnInputReason];
+
+
+export const CustomerReturnInputReason = {
+  wrong_item: 'wrong_item',
+  damaged: 'damaged',
+  quality_issue: 'quality_issue',
+  customer_changed_mind: 'customer_changed_mind',
+  other: 'other',
+} as const;
+
+export interface CustomerReturnInput {
+  invoiceId: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  returnDate: string;
+  reason: CustomerReturnInputReason;
+  notes: string;
+  idempotencyKey: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  lines: ReturnLineInput[];
+}
+
+export interface ReturnableInvoiceLine {
+  invoiceLineId: string;
+  productId: string;
+  productName: string;
+  description: string;
+  quantity: number;
+  returnedQuantity: number;
+  returnableQuantity: number;
+  unitPrice: number;
+}
+
+export interface ReturnableInvoice {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  warehouseName: string;
+  issueDate: string;
+  total: number;
+  lines: ReturnableInvoiceLine[];
+}
+
+export type CustomerReturnLineDisposition = typeof CustomerReturnLineDisposition[keyof typeof CustomerReturnLineDisposition];
+
+
+export const CustomerReturnLineDisposition = {
+  resellable: 'resellable',
+  defective: 'defective',
+} as const;
+
+export interface CustomerReturnLine {
+  id: string;
+  invoiceLineId: string;
+  productId: string;
+  productName: string;
+  description: string;
+  quantity: number;
+  disposition: CustomerReturnLineDisposition;
+  unitPrice: number;
+  grossAmount: number;
+}
+
+export type CustomerReturnReason = typeof CustomerReturnReason[keyof typeof CustomerReturnReason];
+
+
+export const CustomerReturnReason = {
+  wrong_item: 'wrong_item',
+  damaged: 'damaged',
+  quality_issue: 'quality_issue',
+  customer_changed_mind: 'customer_changed_mind',
+  other: 'other',
+} as const;
+
+export type CustomerReturnStatus = typeof CustomerReturnStatus[keyof typeof CustomerReturnStatus];
+
+
+export const CustomerReturnStatus = {
+  posted: 'posted',
+} as const;
+
+export interface CustomerReturn {
+  id: string;
+  number: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerId: string;
+  customerName: string;
+  warehouseName: string;
+  returnDate: string;
+  reason: CustomerReturnReason;
+  notes: string;
+  subtotal: number;
+  creditAmount: number;
+  status: CustomerReturnStatus;
+  actor: string;
+  lines: CustomerReturnLine[];
+  createdAt: string;
+}
+
+export type WriteoffLineInputInventoryCondition = typeof WriteoffLineInputInventoryCondition[keyof typeof WriteoffLineInputInventoryCondition];
+
+
+export const WriteoffLineInputInventoryCondition = {
+  sellable: 'sellable',
+  defective: 'defective',
+} as const;
+
+export interface WriteoffLineInput {
+  productId: string;
+  inventoryCondition: WriteoffLineInputInventoryCondition;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+}
+
+export type WriteoffInputReason = typeof WriteoffInputReason[keyof typeof WriteoffInputReason];
+
+
+export const WriteoffInputReason = {
+  damaged: 'damaged',
+  expired: 'expired',
+  obsolete: 'obsolete',
+  missing: 'missing',
+  other: 'other',
+} as const;
+
+export interface WriteoffInput {
+  warehouseId: string;
+  reason: WriteoffInputReason;
+  notes: string;
+  idempotencyKey: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  lines: WriteoffLineInput[];
+  /**
+     * @minItems 1
+     * @maxItems 5
+     */
+  uploadIds: string[];
+}
+
+export interface WriteoffApprovalInput {
+  /** @minLength 1 */
+  reason: string;
+}
+
+export type WriteoffLineInventoryCondition = typeof WriteoffLineInventoryCondition[keyof typeof WriteoffLineInventoryCondition];
+
+
+export const WriteoffLineInventoryCondition = {
+  sellable: 'sellable',
+  defective: 'defective',
+} as const;
+
+export interface WriteoffLine {
+  id: string;
+  productId: string;
+  productName: string;
+  inventoryCondition: WriteoffLineInventoryCondition;
+  quantity: number;
+  unitCost: number;
+}
+
+export interface DefectiveStock {
+  productId: string;
+  productName: string;
+  warehouseId: string;
+  warehouseName: string;
+  quantity: number;
+  averageCost: number;
+}
+
+export interface WriteoffAttachment {
+  id: string;
+  uploadId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  objectPath: string;
+}
+
+export type WriteoffStatus = typeof WriteoffStatus[keyof typeof WriteoffStatus];
+
+
+export const WriteoffStatus = {
+  pending_approval: 'pending_approval',
+  posted: 'posted',
+  rejected: 'rejected',
+  reversed: 'reversed',
+} as const;
+
+export type WriteoffReason = typeof WriteoffReason[keyof typeof WriteoffReason];
+
+
+export const WriteoffReason = {
+  damaged: 'damaged',
+  expired: 'expired',
+  obsolete: 'obsolete',
+  missing: 'missing',
+  other: 'other',
+} as const;
+
+export interface Writeoff {
+  id: string;
+  number: string;
+  warehouseId: string;
+  warehouseName: string;
+  status: WriteoffStatus;
+  reason: WriteoffReason;
+  notes: string;
+  rejectionReason: string;
+  totalCost: number;
+  requestedBy: string;
+  /** @nullable */
+  approvedBy: string | null;
+  /** @nullable */
+  approvedAt: string | null;
+  /** @nullable */
+  rejectedBy: string | null;
+  /** @nullable */
+  rejectedAt: string | null;
+  reversalReason: string;
+  /** @nullable */
+  reversedBy: string | null;
+  /** @nullable */
+  reversedAt: string | null;
+  createdAt: string;
+  lines: WriteoffLine[];
+  attachments: WriteoffAttachment[];
+}
+
+export interface PromotionLineInput {
+  productId: string;
+  warehouseId: string;
+  /** @exclusiveMinimum 0 */
+  quantity: number;
+}
+
+export interface PromotionInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  destination: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  campaignDate: string;
+  notes: string;
+  idempotencyKey: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  lines: PromotionLineInput[];
+}
+
+export interface PromotionLine {
+  id: string;
+  productId: string;
+  productName: string;
+  warehouseId: string;
+  warehouseName: string;
+  quantity: number;
+  unitCost: number;
+  totalCost: number;
+}
+
+export type PromotionStatus = typeof PromotionStatus[keyof typeof PromotionStatus];
+
+
+export const PromotionStatus = {
+  posted: 'posted',
+  reversed: 'reversed',
+} as const;
+
+export interface Promotion {
+  id: string;
+  number: string;
+  name: string;
+  destination: string;
+  campaignDate: string;
+  notes: string;
+  status: PromotionStatus;
+  totalCost: number;
+  actor: string;
+  createdAt: string;
+  reversalReason: string;
+  /** @nullable */
+  reversedBy: string | null;
+  /** @nullable */
+  reversedAt: string | null;
+  lines: PromotionLine[];
+}
+
+export type UploadUrlRequestContentType = typeof UploadUrlRequestContentType[keyof typeof UploadUrlRequestContentType];
+
+
+export const UploadUrlRequestContentType = {
+  'application/pdf': 'application/pdf',
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface UploadUrlRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: UploadUrlRequestContentType;
+}
+
+export interface UploadUrlResponse {
+  uploadId: string;
+  uploadURL: string;
+  objectPath: string;
+}
+
+export interface CompletedStorageUpload {
+  id: string;
+  objectPath: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
 }
 
 export type ListPaymentsParams = {

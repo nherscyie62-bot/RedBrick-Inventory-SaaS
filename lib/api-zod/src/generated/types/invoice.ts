@@ -23,6 +23,8 @@ export interface Invoice {
   taxAmount: number;
   total: number;
   amountPaid: number;
+  creditedAmount: number;
+  outstandingAmount: number;
   notes: string;
   lines: InvoiceLine[];
   createdAt: Date;

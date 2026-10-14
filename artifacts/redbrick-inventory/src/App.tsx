@@ -79,6 +79,7 @@ import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } fr
 import NotFound from '@/pages/not-found';
 import { InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
 import { invoiceDraftTotal } from '@/finance/money';
+import { PromotionsPage, ReturnsPage, WriteoffsPage } from '@/exceptions/ExceptionPages';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -903,9 +904,6 @@ function InvoicesPage() {
     </div>
   );
 }
-function ReturnsPage() { return <WorkspacePage title="Returns" eyebrow="Manage / reverse logistics" description="Bring returned goods back into the right stock and customer trail." icon={Undo2} primary="Log return" note="The returns workspace will keep approvals, stock disposition, and customer credits connected." />; }
-function WriteoffsPage() { return <WorkspacePage title="Write-offs" eyebrow="Manage / stock adjustments" description="Record damaged, expired, or missing goods with a clear audit trail." icon={ArrowDownLeft} primary="Record write-off" note="The write-offs workspace will make disposals reviewable and keep inventory valuation honest." />; }
-function PromotionsPage() { return <WorkspacePage title="Promotions" eyebrow="Manage / distribution" description="Coordinate promotional stock without losing sight of what leaves the warehouse." icon={Store} primary="New promotion" note="The promotions workspace will organize promotional distributions, destinations, and stock impact." />; }
 function ReportsPage() { return <WorkspacePage title="Reports" eyebrow="Insights / operating picture" description="Turn your operational data into decisions your team can act on." icon={FileBarChart} primary="Build report" note="Choose the report view that matches the question in front of you: sales, inventory, receivables, or warehouse performance." />; }
 
 function SettingsPage() {
