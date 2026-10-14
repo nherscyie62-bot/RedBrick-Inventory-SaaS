@@ -1,0 +1,50 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --background: 36 33% 96%;
+  --foreground: 224 22% 17%;
+  --border: 32 19% 86%;
+  --card: 40 33% 99%;
+  --card-foreground: 224 22% 17%;
+  --card-border: 32 19% 86%;
+  --popover: 40 33% 99%;
+  --popover-foreground: 224 22% 17%;
+  --primary: 4 74% 54%;
+  --primary-foreground: 40 33% 98%;
+  --secondary: 34 36% 91%;
+  --secondary-foreground: 224 22% 17%;
+  --muted: 34 25% 92%;
+  --muted-foreground: 220 10% 47%;
+  --accent: 164 31% 36%;
+  --accent-foreground: 40 33% 98%;
+  --destructive: 3 67% 45%;
+  --destructive-foreground: 40 33% 98%;
+  --input: 32 19% 81%;
+  --ring: 4 74% 54%;
+  --font-sans: 'Manrope', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+  --radius: 0.65rem;
+}
+
+.dark {
+  --background: 224 22% 12%;
+  --foreground: 38 31% 94%;
+  --border: 221 18% 25%;
+  --card: 221 23% 16%;
+  --card-foreground: 38 31% 94%;
+  --card-border: 221 18% 25%;
+  --popover: 221 23% 16%;
+  --popover-foreground: 38 31% 94%;
+  --primary: 4 74% 57%;
+  --primary-foreground: 38 31% 94%;
+  --secondary: 221 23% 22%;
+  --secondary-foreground: 38 31% 94%;
+  --muted: 221 23% 20%;
+  --muted-foreground: 220 12% 68%;
+  --accent: 164 31% 43%;
+  --accent-foreground: 38 31% 94%;
+  --destructive: 3 67% 53%;
+  --destructive-foreground: 38 31% 94%;
+  --input: 221 18% 32%;
+  --ring: 4 74% 57%;
+}

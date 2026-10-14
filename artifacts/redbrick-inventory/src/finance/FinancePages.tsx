@@ -82,22 +82,91 @@ export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string
 
 function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoice: Invoice; currency: string; tenant?: TenantContext; settings?: TenantSettings; customer?: { phone: string; email: string } }) {
   const outstanding = invoice.total - invoice.amountPaid;
-  return <article className="mx-auto max-w-[760px] text-foreground">
-    <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
-      <div className="flex gap-4">
-        <img src={tenant?.logoUrl || redbrickWordmark} alt={`${settings?.tradingName ?? tenant?.tradingName ?? 'RedBrick'} logo`} className="h-14 w-[138px] shrink-0 object-contain object-left" />
-        <div><div className="text-xl font-black tracking-tight">{settings?.tradingName ?? tenant?.tradingName ?? 'Business'}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings?.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings?.phone, settings?.email].filter(Boolean).join(' · ')}</div></div>
+  const businessName = settings?.tradingName ?? tenant?.tradingName ?? 'Business';
+  const statusLabel = outstanding <= 0 ? 'Paid' : invoice.status.replaceAll('_', ' ');
+  const statusTone = invoice.status === 'draft'
+    ? 'bg-[#fbf3e7] text-[#926524]'
+    : outstanding <= 0
+      ? 'bg-[#edf5ef] text-[#397254]'
+      : 'bg-[#f7f2e9] text-[#876426]';
+
+  return <article className="mx-auto max-w-[760px] overflow-hidden bg-white text-[#202c39]">
+    <div className="h-2 bg-[#b93634]" />
+    <header className="flex flex-col justify-between gap-6 border-b border-[#e9e4dc] px-7 pb-7 pt-8 sm:flex-row sm:px-10">
+      <div className="min-w-0">
+        <img src={tenant?.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">
+          {settings?.address && <p className="whitespace-pre-line">{settings.address}</p>}
+          <p>{[settings?.phone, settings?.email].filter(Boolean).join(' · ')}</p>
+        </div>
       </div>
-      <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Sales invoice</div><div className="mt-1 text-2xl font-black tracking-tight">{invoice.number}</div><span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.12em] ${invoice.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-accent/10 text-accent'}`}>{invoice.status.replace('_', ' ')}</span></div>
+      <div className="sm:text-right">
+        <div className="font-mono text-[9px] font-medium uppercase tracking-[.24em] text-[#b93634]">Sales invoice</div>
+        <div className="mt-2 font-serif text-[29px] leading-none tracking-[-.04em] text-[#1d2936]">{invoice.number}</div>
+        <div className={`mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.12em] ${statusTone}`}>
+          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+          {statusLabel}
+        </div>
+      </div>
     </header>
-    <section className="grid gap-6 py-7 sm:grid-cols-2">
-      <div><div className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Bill to</div><div className="mt-2 text-sm font-extrabold">{invoice.customerName}</div><div className="mt-1 text-[11px] text-muted-foreground">{customer?.phone || 'Phone not provided'}</div><div className="text-[11px] text-muted-foreground">{customer?.email || 'Email not provided'}</div></div>
-      <div className="grid grid-cols-2 gap-3 text-[11px]"><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Issue date</div><div className="mt-1 font-semibold">{dateLabel(invoice.issueDate)}</div></div><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Due date</div><div className="mt-1 font-semibold">{dateLabel(invoice.dueDate)}</div></div><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Warehouse</div><div className="mt-1 font-semibold">{invoice.warehouseName || '—'}</div></div><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Currency</div><div className="mt-1 font-semibold">{currency}</div></div></div>
+    <section className="grid gap-3 px-7 py-6 sm:grid-cols-[1.1fr_.9fr] sm:px-10">
+      <div className="rounded-xl bg-[#f8f6f2] px-4 py-4">
+        <div className="font-mono text-[9px] font-medium uppercase tracking-[.18em] text-[#9a6a62]">Bill to</div>
+        <h1 className="mt-2 text-[16px] font-extrabold tracking-[-.025em]">{invoice.customerName}</h1>
+        <p className="mt-2 text-[10px] leading-4 text-[#77766f]">{customer?.phone || 'Phone not provided'}</p>
+        <p className="text-[10px] leading-4 text-[#77766f]">{customer?.email || 'Email not provided'}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-xl border border-[#ece8e1] px-4 py-4">
+        <div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Issued</div><div className="mt-1.5 text-[10px] font-semibold">{dateLabel(invoice.issueDate)}</div></div>
+        <div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Due date</div><div className="mt-1.5 text-[10px] font-semibold">{dateLabel(invoice.dueDate)}</div></div>
+        <div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Warehouse</div><div className="mt-1.5 text-[10px] font-semibold">{invoice.warehouseName || '—'}</div></div>
+        <div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Currency</div><div className="mt-1.5 text-[10px] font-semibold">{currency}</div></div>
+      </div>
     </section>
-    <table className="w-full border-collapse text-left text-[11px]"><thead><tr className="border-y border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[.12em] text-muted-foreground"><th className="py-3 pr-3">Description</th><th className="px-2 py-3 text-right">Qty</th><th className="px-2 py-3 text-right">Unit price</th><th className="py-3 pl-2 text-right">Amount</th></tr></thead><tbody>{invoice.lines.map((line) => <tr key={line.id} className="border-b border-border/80"><td className="py-3 pr-3"><div className="font-bold">{line.productName}</div>{line.description && line.description !== line.productName && <div className="mt-0.5 text-[10px] text-muted-foreground">{line.description}</div>}</td><td className="px-2 py-3 text-right font-mono">{line.quantity}</td><td className="px-2 py-3 text-right font-mono">{money(line.unitPrice, currency)}</td><td className="py-3 pl-2 text-right font-mono font-bold">{money(line.lineTotal, currency)}</td></tr>)}</tbody></table>
-    <div className="ml-auto mt-5 w-full max-w-[310px] space-y-2 text-[11px]"><MoneyRow label="Subtotal" value={invoice.subtotal} currency={currency} /><MoneyRow label="Discount" value={-invoice.discountAmount} currency={currency} /><MoneyRow label="Tax" value={invoice.taxAmount} currency={currency} /><div className="flex justify-between border-t border-border pt-3 text-sm font-extrabold"><span>Total</span><span className="font-mono">{money(invoice.total, currency)}</span></div><MoneyRow label="Paid" value={invoice.amountPaid} currency={currency} /><div className="flex justify-between rounded-lg bg-secondary/70 px-3 py-2.5 font-extrabold"><span>Balance due</span><span className="font-mono">{money(outstanding, currency)}</span></div></div>
-    <footer className="mt-9 border-t border-border pt-4 text-[10px] leading-5 text-muted-foreground"><div className="font-bold text-foreground">Notes</div><div className="mt-1 whitespace-pre-wrap">{invoice.notes || 'No additional notes.'}</div><div className="mt-5 border-t border-border pt-3">Thank you for your business. Keep this document for your records.</div></footer>
+    <section className="px-7 sm:px-10">
+      <div className="mb-3 flex items-end justify-between">
+        <div><p className="font-mono text-[8px] uppercase tracking-[.2em] text-[#9a6a62]">Order detail</p><h2 className="mt-1 text-[13px] font-extrabold tracking-[-.02em]">Items supplied</h2></div>
+        <span className="font-mono text-[9px] text-[#8e8b84]">{invoice.lines.length.toString().padStart(2, '0')} line items</span>
+      </div>
+      <table className="w-full border-collapse text-left">
+        <thead><tr className="border-y border-[#293646] bg-[#293646] font-mono text-[8px] uppercase tracking-[.13em] text-white/75"><th className="py-3 pl-3 pr-2 font-medium">Description</th><th className="px-2 py-3 text-right font-medium">Qty</th><th className="px-2 py-3 text-right font-medium">Unit price</th><th className="py-3 pl-2 pr-3 text-right font-medium">Amount</th></tr></thead>
+        <tbody>{invoice.lines.map((line) => <tr key={line.id} className="border-b border-[#eeeae4]">
+          <td className="py-3 pl-3 pr-2"><div className="text-[10px] font-bold text-[#253243]">{line.productName}</div>{line.description && line.description !== line.productName && <div className="mt-1 text-[9px] text-[#8b8982]">{line.description}</div>}</td>
+          <td className="px-2 py-3 text-right font-mono text-[10px] text-[#5c6268]">{line.quantity}</td>
+          <td className="px-2 py-3 text-right font-mono text-[10px] text-[#5c6268]">{money(line.unitPrice, currency)}</td>
+          <td className="py-3 pl-2 pr-3 text-right font-mono text-[10px] font-bold text-[#253243]">{money(line.lineTotal, currency)}</td>
+        </tr>)}</tbody>
+      </table>
+    </section>
+    <section className="grid gap-7 px-7 py-7 sm:grid-cols-[1fr_260px] sm:px-10">
+      <div className="flex flex-col justify-between">
+        <div className="rounded-lg border-l-2 border-[#b93634] bg-[#faf8f5] px-4 py-3">
+          <div className="font-mono text-[8px] uppercase tracking-[.17em] text-[#8d877f]">Note</div>
+          <p className="mt-1.5 text-[10px] leading-4 text-[#5e6265]">{invoice.notes || 'No additional notes.'}</p>
+        </div>
+        <div className="mt-5 flex items-center gap-3 text-[9px] text-[#827f78]"><span className="h-px w-8 bg-[#b93634]" /><span>Thank you for your continued business.</span></div>
+      </div>
+      <div className="space-y-2.5">
+        <DocumentSummaryLine label="Subtotal" value={invoice.subtotal} currency={currency} subdued />
+        <DocumentSummaryLine label="Discount" value={-invoice.discountAmount} currency={currency} subdued />
+        <DocumentSummaryLine label="Tax" value={invoice.taxAmount} currency={currency} subdued />
+        <div className="border-t border-[#e9e4dc] pt-2.5"><DocumentSummaryLine label="Invoice total" value={invoice.total} currency={currency} /></div>
+        <DocumentSummaryLine label="Payments received" value={invoice.amountPaid} currency={currency} subdued />
+        <div className="mt-3 rounded-xl bg-[#293646] px-4 py-4 text-white">
+          <div className="font-mono text-[8px] uppercase tracking-[.18em] text-white/60">Balance due</div>
+          <div className="mt-2 flex items-baseline justify-between gap-2"><span className="text-[9px] text-white/65">Outstanding</span><span className="font-mono text-[16px] font-bold tracking-[-.04em]">{money(outstanding, currency)}</span></div>
+        </div>
+      </div>
+    </section>
+    <footer className="flex flex-col justify-between gap-2 border-t border-[#e9e4dc] bg-[#faf9f7] px-7 py-4 text-[8px] leading-4 text-[#8b8982] sm:flex-row sm:px-10">
+      <span>{businessName}{settings?.address ? ` · ${settings.address.replace(/\n/g, ', ')}` : ''}</span>
+      <span className="font-mono uppercase tracking-[.1em]">Invoice {invoice.number}</span>
+    </footer>
   </article>;
+}
+
+function DocumentSummaryLine({ label, value, currency, subdued = false }: { label: string; value: number; currency: string; subdued?: boolean }) {
+  return <div className={`flex items-center justify-between gap-3 text-[12px] ${subdued ? 'text-[#817c74]' : 'text-[#263343]'}`}><span>{label}</span><span className="font-mono font-medium">{money(value, currency)}</span></div>;
 }
 function MoneyRow({ label, value, currency }: { label: string; value: number; currency: string }) { return <div className="flex justify-between text-muted-foreground"><span>{label}</span><span className="font-mono text-foreground">{money(value, currency)}</span></div>; }
 
@@ -213,29 +282,75 @@ function PaymentReceiptDocument({ payment, customer, tenant, settings }: { payme
   const currency = 'GHS';
   const appliedAmount = Math.max(0, payment.amount - payment.unallocatedAmount);
   const method = payment.method.replaceAll('_', ' ');
-  return <article className="mx-auto max-w-[760px] text-foreground">
-    <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
-      <div className="flex gap-4">
-        <img src={tenant.logoUrl || redbrickWordmark} alt={`${settings.tradingName || tenant.tradingName} logo`} className="h-14 w-[138px] shrink-0 object-contain object-left" />
-        <div><div className="text-xl font-black tracking-tight">{settings.tradingName || tenant.tradingName}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
+  const businessName = settings.tradingName || tenant.tradingName;
+  return <article className="mx-auto max-w-[760px] overflow-hidden bg-white text-[#202c39]">
+    <div className="h-2 bg-[#b93634]" />
+    <header className="flex flex-col justify-between gap-5 px-7 pb-6 pt-8 sm:flex-row sm:items-start sm:px-10">
+      <div>
+        <img src={tenant.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">
+          {settings.address && <p className="whitespace-pre-line">{settings.address}</p>}
+          <p>{[settings.phone, settings.email].filter(Boolean).join(' · ')}</p>
+        </div>
       </div>
-      <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Payment receipt</div><div className="mt-1 text-2xl font-black tracking-tight">{payment.number}</div><div className="mt-2 text-[10px] text-muted-foreground">Received {dateLabel(payment.paymentDate)}</div></div>
+      <div className="flex items-start gap-3 sm:text-right">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#d8e5dc] bg-[#f2f7f3] text-[#3c745d]"><span className="text-base font-bold">✓</span></div>
+        <div><div className="font-mono text-[9px] font-medium uppercase tracking-[.22em] text-[#3c745d]">Payment received</div><div className="mt-2 font-serif text-[25px] leading-none tracking-[-.04em]">{payment.number}</div><div className="mt-2 text-[9px] text-[#85827b]">Received {dateLabel(payment.paymentDate)}</div></div>
+      </div>
     </header>
-    <section className="grid gap-6 py-7 sm:grid-cols-2">
-      <div><div className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Received from</div><div className="mt-2 text-sm font-extrabold">{customer.name}</div><div className="mt-1 text-[11px] text-muted-foreground">Account {customer.code}</div><div className="mt-1 text-[11px] text-muted-foreground">{customer.phone || 'Phone not provided'}</div><div className="text-[11px] text-muted-foreground">{customer.email || 'Email not provided'}</div></div>
-      <div className="grid grid-cols-2 gap-3 text-[11px]"><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Payment method</div><div className="mt-1 font-semibold capitalize">{method}</div></div><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Currency</div><div className="mt-1 font-semibold">{currency}</div></div><div className="col-span-2"><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Reference</div><div className="mt-1 font-semibold">{payment.reference || '—'}</div></div></div>
+    <section className="px-7 pb-6 sm:px-10">
+      <div className="rounded-2xl bg-[#293646] px-5 py-5 text-white sm:px-7 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="font-mono text-[8px] uppercase tracking-[.19em] text-white/60">Amount received</p><h1 className="mt-2 font-mono text-[30px] font-bold tracking-[-.055em] sm:text-[36px]">{money(payment.amount, currency)}</h1></div>
+          <span className="rounded-full border border-white/20 px-3 py-1.5 font-mono text-[8px] uppercase tracking-[.16em] text-white/80">Customer copy</span>
+        </div>
+        <div className="mt-5 h-px bg-white/15" />
+        <div className="mt-3 flex flex-wrap justify-between gap-2 text-[9px] text-white/65"><span>Recorded to {customer.name}</span><span>Receipt {payment.number}</span></div>
+      </div>
     </section>
-    <div className="rounded-xl border border-border bg-secondary/50 p-5 text-center"><div className="text-[9px] font-bold uppercase tracking-[.16em] text-muted-foreground">Amount received</div><div className="mt-2 font-mono text-3xl font-black tracking-tight">{money(payment.amount, currency)}</div></div>
-    <section className="mt-7">
-      <h2 className="mb-3 text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">Allocation details</h2>
-      <table className="w-full border-collapse text-left text-[11px]"><thead><tr className="border-y border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[.12em] text-muted-foreground"><th className="py-3 pr-3">Applied to</th><th className="py-3 pl-2 text-right">Amount</th></tr></thead><tbody>
-        {payment.allocations.map((allocation) => <tr key={allocation.invoiceId} className="border-b border-border/80"><td className="py-3 pr-3 font-semibold">Invoice {allocation.invoiceNumber}</td><td className="py-3 pl-2 text-right font-mono font-bold">{money(allocation.amount, currency)}</td></tr>)}
-        {payment.unallocatedAmount > 0 && <tr className="border-b border-border/80"><td className="py-3 pr-3 font-semibold">Customer account credit</td><td className="py-3 pl-2 text-right font-mono font-bold">{money(payment.unallocatedAmount, currency)}</td></tr>}
-        {payment.allocations.length === 0 && payment.unallocatedAmount === 0 && <tr><td className="py-3 text-muted-foreground">No invoice allocation recorded</td><td className="py-3 text-right font-mono">{money(0, currency)}</td></tr>}
-      </tbody></table>
+    <section className="grid gap-3 px-7 sm:grid-cols-2 sm:px-10">
+      <div className="rounded-xl bg-[#f8f6f2] px-4 py-4">
+        <div className="font-mono text-[8px] uppercase tracking-[.17em] text-[#9a6a62]">Received from</div>
+        <h2 className="mt-2 text-[14px] font-extrabold tracking-[-.02em]">{customer.name}</h2>
+        <p className="mt-1 text-[9px] text-[#77766f]">Customer account <span className="font-mono text-[#343f4b]">{customer.code}</span></p>
+        <p className="mt-3 text-[9px] text-[#77766f]">{customer.phone || 'Phone not provided'}</p>
+        <p className="text-[9px] text-[#77766f]">{customer.email || 'Email not provided'}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl border border-[#ece8e1] px-4 py-4">
+        <div><div className="font-mono text-[8px] uppercase tracking-[.13em] text-[#928d84]">Method</div><div className="mt-1.5 text-[10px] font-semibold capitalize">{method}</div></div>
+        <div><div className="font-mono text-[8px] uppercase tracking-[.13em] text-[#928d84]">Currency</div><div className="mt-1.5 text-[10px] font-semibold">{currency}</div></div>
+        <div className="col-span-2"><div className="font-mono text-[8px] uppercase tracking-[.13em] text-[#928d84]">Payment reference</div><div className="mt-1.5 break-all font-mono text-[10px] font-medium">{payment.reference || '—'}</div></div>
+      </div>
     </section>
-    <div className="ml-auto mt-5 w-full max-w-[310px] space-y-2 text-[11px]"><MoneyRow label="Applied to invoices" value={appliedAmount} currency={currency} /><MoneyRow label="Unallocated account credit" value={payment.unallocatedAmount} currency={currency} /><div className="flex justify-between border-t border-border pt-3 text-sm font-extrabold"><span>Total received</span><span className="font-mono">{money(payment.amount, currency)}</span></div></div>
-    <footer className="mt-9 border-t border-border pt-4 text-[10px] leading-5 text-muted-foreground"><div className="font-bold text-foreground">Notes</div><div className="mt-1 whitespace-pre-wrap">{payment.notes || 'No additional notes.'}</div><div className="mt-5 border-t border-border pt-3">Payment received by {settings.tradingName || tenant.tradingName}. Please retain this receipt for your records.</div></footer>
+    <section className="px-7 pt-7 sm:px-10">
+      <div className="mb-3 flex items-end justify-between">
+        <div><p className="font-mono text-[8px] uppercase tracking-[.2em] text-[#9a6a62]">Account activity</p><h2 className="mt-1 text-[13px] font-extrabold tracking-[-.02em]">How this payment was applied</h2></div>
+        <span className="font-mono text-[8px] uppercase tracking-[.1em] text-[#8e8b84]">{payment.allocations.length} invoices</span>
+      </div>
+      <table className="w-full border-collapse text-left">
+        <thead><tr className="border-y border-[#e9e4dc] font-mono text-[8px] uppercase tracking-[.13em] text-[#88847c]"><th className="py-2.5 pr-2 font-medium">Applied to</th><th className="py-2.5 pl-2 text-right font-medium">Amount</th></tr></thead>
+        <tbody>
+          {payment.allocations.map((allocation) => <tr key={allocation.invoiceId} className="border-b border-[#eeeae4]"><td className="py-3 pr-2 text-[10px] font-semibold">Invoice <span className="font-mono text-[#6e747a]">{allocation.invoiceNumber}</span></td><td className="py-3 pl-2 text-right font-mono text-[10px] font-bold">{money(allocation.amount, currency)}</td></tr>)}
+          {payment.unallocatedAmount > 0 && <tr className="border-b border-[#eeeae4]"><td className="py-3 pr-2 text-[10px] font-semibold">Customer account credit</td><td className="py-3 pl-2 text-right font-mono text-[10px] font-bold">{money(payment.unallocatedAmount, currency)}</td></tr>}
+          {payment.allocations.length === 0 && payment.unallocatedAmount === 0 && <tr><td className="py-3 text-[10px] text-[#77766f]">No invoice allocation recorded</td><td className="py-3 text-right font-mono text-[10px]">{money(0, currency)}</td></tr>}
+        </tbody>
+      </table>
+    </section>
+    <section className="grid gap-5 px-7 py-6 sm:grid-cols-[1fr_270px] sm:px-10">
+      <div className="self-start rounded-lg border-l-2 border-[#b93634] bg-[#faf8f5] px-4 py-3">
+        <div className="font-mono text-[8px] uppercase tracking-[.17em] text-[#8d877f]">Receipt note</div>
+        <p className="mt-1.5 text-[9px] leading-4 text-[#5e6265]">{payment.notes || 'No additional notes.'}</p>
+      </div>
+      <div className="space-y-3 rounded-xl bg-[#f8f6f2] px-4 py-4">
+        <DocumentSummaryLine label="Applied to invoices" value={appliedAmount} currency={currency} subdued />
+        <DocumentSummaryLine label="Account credit" value={payment.unallocatedAmount} currency={currency} subdued />
+        <div className="border-t border-[#dfd9d0] pt-3"><DocumentSummaryLine label="Total received" value={payment.amount} currency={currency} /></div>
+      </div>
+    </section>
+    <footer className="flex flex-col justify-between gap-2 border-t border-[#e9e4dc] bg-[#faf9f7] px-7 py-4 text-[8px] leading-4 text-[#8b8982] sm:flex-row sm:px-10">
+      <span>Received with thanks by {businessName}.</span>
+      <span className="font-mono uppercase tracking-[.1em]">Keep this receipt for your records</span>
+    </footer>
   </article>;
 }
 

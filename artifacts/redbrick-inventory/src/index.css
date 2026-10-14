@@ -468,6 +468,8 @@ textarea {
 
   #finance-print-root * {
     visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   #finance-print-root {
