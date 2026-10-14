@@ -156,7 +156,7 @@ export const ListCustomersResponse = zod.array(ListCustomersResponseItem)
 
 
 export const CreateCustomerBody = zod.object({
-  "code": zod.string().min(1),
+  "code": zod.string().min(1).optional().describe('Optional for compatibility; customer codes are assigned automatically by the server.'),
   "name": zod.string().min(1),
   "category": zod.string(),
   "phone": zod.string(),

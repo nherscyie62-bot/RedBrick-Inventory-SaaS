@@ -8,8 +8,11 @@
 import type { CustomerInputStatus } from './customerInputStatus';
 
 export interface CustomerInput {
-  /** @minLength 1 */
-  code: string;
+  /**
+     * Optional for compatibility; customer codes are assigned automatically by the server.
+     * @minLength 1
+     */
+  code?: string;
   /** @minLength 1 */
   name: string;
   category: string;

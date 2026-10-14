@@ -895,6 +895,7 @@ components:
         code:
           type: string
           minLength: 1
+          description: Optional for compatibility; customer codes are assigned automatically by the server.
         name:
           type: string
           minLength: 1
@@ -907,7 +908,7 @@ components:
         status:
           type: string
           enum: [active, inactive]
-      required: [code, name, category, phone, email]
+      required: [name, category, phone, email]
 
     Product:
       type: object
