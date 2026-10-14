@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { useLocation, useSearch } from 'wouter';
 import { AlertCircle, ArrowLeft, Printer, ReceiptText, Search, X } from 'lucide-react';
+import redbrickWordmark from './redbrick-wordmark.png';
 import {
   getGetCustomerStatementQueryKey,
   getGetDashboardActivityQueryKey,
@@ -84,7 +85,7 @@ function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoi
   return <article className="mx-auto max-w-[760px] text-foreground">
     <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
       <div className="flex gap-4">
-        {tenant?.logoUrl ? <img src={tenant.logoUrl} alt={`${tenant.tradingName} logo`} className="h-14 w-14 rounded-lg object-contain" /> : <div className="grid h-14 w-14 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground">RB</div>}
+        <img src={tenant?.logoUrl || redbrickWordmark} alt={`${settings?.tradingName ?? tenant?.tradingName ?? 'RedBrick'} logo`} className="h-14 w-[138px] shrink-0 object-contain object-left" />
         <div><div className="text-xl font-black tracking-tight">{settings?.tradingName ?? tenant?.tradingName ?? 'Business'}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings?.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings?.phone, settings?.email].filter(Boolean).join(' · ')}</div></div>
       </div>
       <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Sales invoice</div><div className="mt-1 text-2xl font-black tracking-tight">{invoice.number}</div><span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[.12em] ${invoice.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-accent/10 text-accent'}`}>{invoice.status.replace('_', ' ')}</span></div>
@@ -215,7 +216,7 @@ function PaymentReceiptDocument({ payment, customer, tenant, settings }: { payme
   return <article className="mx-auto max-w-[760px] text-foreground">
     <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
       <div className="flex gap-4">
-        {tenant.logoUrl ? <img src={tenant.logoUrl} alt={`${settings.tradingName} logo`} className="h-14 w-14 rounded-lg object-contain" /> : <div className="grid h-14 w-14 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground">RB</div>}
+        <img src={tenant.logoUrl || redbrickWordmark} alt={`${settings.tradingName || tenant.tradingName} logo`} className="h-14 w-[138px] shrink-0 object-contain object-left" />
         <div><div className="text-xl font-black tracking-tight">{settings.tradingName || tenant.tradingName}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
       </div>
       <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Payment receipt</div><div className="mt-1 text-2xl font-black tracking-tight">{payment.number}</div><div className="mt-2 text-[10px] text-muted-foreground">Received {dateLabel(payment.paymentDate)}</div></div>
