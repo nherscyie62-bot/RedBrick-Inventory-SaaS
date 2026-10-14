@@ -3,3 +3,4 @@
 - [Orval parameter names](orval-parameter-names.md) — mixed path/query operations can cause validator/type export collisions.
 - [Ghana cedi currency policy](ghana-cedi-currency.md) — RedBrick money displays and inputs use GHS throughout.
 - [Product sales allocation](product-sales-allocation.md) — product/category sales split posted invoice totals proportionally across line values.
+- [Vercel evidence storage](vercel-evidence-storage.md) — Vercel uses private Blob; legacy Replit uploads need an explicit migration before they can be served there.

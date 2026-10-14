@@ -7,7 +7,7 @@ import {
 } from "@workspace/api-zod";
 import { db, storageUploadsTable } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
-import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage";
+import { ObjectNotFoundError, ObjectStorageService, ObjectStorageUnavailableError } from "../lib/objectStorage";
 
 const router: IRouter = Router();
 const objectStorage = new ObjectStorageService();
@@ -22,8 +22,10 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
     res.status(400).json({ error: "Upload a PDF or image no larger than 10 MB" }); return;
   }
   try {
-    const uploadURL = await objectStorage.getObjectEntityUploadURL();
-    const objectPath = objectStorage.normalizeObjectEntityPath(uploadURL);
+    const { uploadURL, objectPath } = await objectStorage.createUploadTicket({
+      sizeBytes: size,
+      contentType,
+    });
     const [upload] = await db.insert(storageUploadsTable).values({
       tenantId: REDBRICK_TENANT_ID, objectPath, fileName: name.slice(0, 255),
       contentType, sizeBytes: size, status: "pending",
@@ -53,10 +55,9 @@ router.post("/storage/uploads/:uploadId/complete", async (req, res): Promise<voi
     return;
   }
   try {
-    const file = await objectStorage.getObjectEntityFile(upload.objectPath);
-    const [metadata] = await file.getMetadata();
-    const actualSize = Number(metadata.size ?? 0);
-    const actualType = String(metadata.contentType ?? "");
+    const metadata = await objectStorage.getObjectMetadata(upload.objectPath);
+    const actualSize = metadata.sizeBytes;
+    const actualType = metadata.contentType;
     if (actualSize !== upload.sizeBytes || actualSize > maxUploadBytes || actualType !== upload.contentType) {
       res.status(400).json({ error: "The uploaded file does not match its verified metadata" }); return;
     }
@@ -71,6 +72,9 @@ router.post("/storage/uploads/:uploadId/complete", async (req, res): Promise<voi
   } catch (error) {
     if (error instanceof ObjectNotFoundError) {
       res.status(409).json({ error: "The file has not finished uploading" }); return;
+    }
+    if (error instanceof ObjectStorageUnavailableError) {
+      res.status(503).json({ error: error.message }); return;
     }
     req.log.error({ err: error }, "Failed to verify private evidence upload");
     res.status(500).json({ error: "Could not verify uploaded file" });
@@ -91,8 +95,7 @@ router.get("/storage/objects/*objectPath", async (req, res): Promise<void> => {
   )).limit(1);
   if (!upload) { res.status(404).json({ error: "Object not found" }); return; }
   try {
-    const file = await objectStorage.getObjectEntityFile(objectPath);
-    const response = await objectStorage.downloadObject(file);
+    const response = await objectStorage.downloadObject(objectPath);
     response.headers.forEach((value, key) => res.setHeader(key, value));
     const safeName = upload.fileName.replace(/[\r\n"]/g, "_");
     res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(safeName)}`);
@@ -101,6 +104,9 @@ router.get("/storage/objects/*objectPath", async (req, res): Promise<void> => {
     } else res.end();
   } catch (error) {
     if (error instanceof ObjectNotFoundError) { res.status(404).json({ error: "Object not found" }); return; }
+    if (error instanceof ObjectStorageUnavailableError) {
+      res.status(503).json({ error: error.message }); return;
+    }
     req.log.error({ err: error }, "Failed to serve private evidence document");
     res.status(500).json({ error: "Could not serve file" });
   }

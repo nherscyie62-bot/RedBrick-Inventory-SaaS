@@ -21,8 +21,10 @@ import {
   useListCustomers,
   useListInvoices,
   useListPayments,
+  type Customer,
   type CustomerStatement,
   type Invoice,
+  type Payment,
   type PaymentInput,
   type TenantContext,
   type TenantSettings,
@@ -108,8 +110,10 @@ export function PaymentsPage() {
     setCustomerFilter(customerParam);
   }, [customerParam]);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
   const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const invoicesQuery = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
   const paymentsQuery = useListPayments(customerFilter ? { customerId: customerFilter } : undefined, { query: { queryKey: getListPaymentsQueryKey(customerFilter ? { customerId: customerFilter } : undefined) } });
   const customer = customersQuery.data?.find((item) => item.id === customerFilter);
@@ -129,10 +133,10 @@ export function PaymentsPage() {
     </section>
     <section className={cardClass}><div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-extrabold">Receipt history</h2><p className="mt-1 text-[11px] text-muted-foreground">{paymentsQuery.data?.length ?? 0} recorded payments</p></div><label className="w-full sm:max-w-[280px]"><span className={labelClass}>Filter by customer</span><select value={customerFilter} onChange={(event) => choose(event.target.value)} className={inputClass}><option value="">All customers</option>{customersQuery.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
       {paymentsQuery.isError && <div className="p-4"><ErrorBox error={paymentsQuery.error} retry={() => void paymentsQuery.refetch()} /></div>}
-      <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border bg-muted/30 font-mono text-[9px] uppercase tracking-[.14em] text-muted-foreground"><th className="px-5 py-3">Receipt</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Date / method</th><th className="px-4 py-3">Reference</th><th className="px-4 py-3 text-right">Amount</th><th className="px-5 py-3 text-right">Unallocated</th></tr></thead>
-      <tbody className="divide-y divide-border">{paymentsQuery.isLoading && [1,2,3].map((n) => <tr key={n}><td colSpan={6} className="px-5 py-4"><div className="h-5 animate-pulse rounded bg-muted" /></td></tr>)}
-      {!paymentsQuery.isLoading && paymentsQuery.data?.map((payment) => <tr key={payment.id} className="text-[11px] hover:bg-muted/20"><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{payment.number}</div>{payment.allocations.length ? <div className="mt-1 space-y-0.5 text-[9px] text-muted-foreground">{payment.allocations.map((allocation) => <div key={allocation.invoiceId}>{allocation.invoiceNumber} · {money(allocation.amount, currency)}</div>)}</div> : <div className="mt-1 text-[9px] text-muted-foreground">On-account receipt</div>}</td><td className="px-4 py-3.5"><button className="text-left font-bold hover:text-primary" onClick={() => choose(payment.customerId)}>{payment.customerName}</button></td><td className="px-4 py-3.5"><div>{dateLabel(payment.paymentDate)}</div><div className="mt-1 text-[10px] capitalize text-muted-foreground">{payment.method.replace('_', ' ')}</div></td><td className="px-4 py-3.5 text-muted-foreground"><div>{payment.reference || '—'}</div>{payment.notes && <div className="mt-1 max-w-[190px] text-[9px] leading-4">{payment.notes}</div>}</td><td className="px-4 py-3.5 text-right font-mono font-bold">{money(payment.amount, currency)}</td><td className="px-5 py-3.5 text-right font-mono">{money(payment.unallocatedAmount, currency)}</td></tr>)}
-      {!paymentsQuery.isLoading && !paymentsQuery.isError && (paymentsQuery.data?.length ?? 0) === 0 && <tr><td colSpan={6} className="px-5 py-14 text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-secondary text-secondary-foreground"><ReceiptText className="h-5 w-5" /></div><div className="mt-3 text-sm font-extrabold">No receipts in this view</div><p className="mt-1 text-[11px] text-muted-foreground">Record a staff-received payment to begin the audit trail.</p><button onClick={() => setRecordOpen(true)} className="mt-3 text-[11px] font-bold text-primary">Record payment</button></td></tr>}</tbody></table></div>
+       <div className="overflow-x-auto"><table className="w-full min-w-[840px] text-left"><thead><tr className="border-b border-border bg-muted/30 font-mono text-[9px] uppercase tracking-[.14em] text-muted-foreground"><th className="px-5 py-3">Receipt</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Date / method</th><th className="px-4 py-3">Reference</th><th className="px-4 py-3 text-right">Amount</th><th className="px-5 py-3 text-right">Unallocated</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+       <tbody className="divide-y divide-border">{paymentsQuery.isLoading && [1,2,3].map((n) => <tr key={n}><td colSpan={7} className="px-5 py-4"><div className="h-5 animate-pulse rounded bg-muted" /></td></tr>)}
+       {!paymentsQuery.isLoading && paymentsQuery.data?.map((payment) => <tr key={payment.id} className="text-[11px] hover:bg-muted/20"><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{payment.number}</div>{payment.allocations.length ? <div className="mt-1 space-y-0.5 text-[9px] text-muted-foreground">{payment.allocations.map((allocation) => <div key={allocation.invoiceId}>{allocation.invoiceNumber} · {money(allocation.amount, currency)}</div>)}</div> : <div className="mt-1 text-[9px] text-muted-foreground">On-account receipt</div>}</td><td className="px-4 py-3.5"><button className="text-left font-bold hover:text-primary" onClick={() => choose(payment.customerId)}>{payment.customerName}</button></td><td className="px-4 py-3.5"><div>{dateLabel(payment.paymentDate)}</div><div className="mt-1 text-[10px] capitalize text-muted-foreground">{payment.method.replace('_', ' ')}</div></td><td className="px-4 py-3.5 text-muted-foreground"><div>{payment.reference || '—'}</div>{payment.notes && <div className="mt-1 max-w-[190px] text-[9px] leading-4">{payment.notes}</div>}</td><td className="px-4 py-3.5 text-right font-mono font-bold">{money(payment.amount, currency)}</td><td className="px-5 py-3.5 text-right font-mono">{money(payment.unallocatedAmount, currency)}</td><td className="px-5 py-3.5 text-right"><button type="button" data-testid={`button-print-receipt-${payment.number}`} aria-label={`View and print receipt ${payment.number}`} title="View / print receipt" onClick={() => setReceiptPayment(payment)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-2 text-[10px] font-bold text-foreground transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-primary"><Printer className="h-3.5 w-3.5" /><span>Print</span></button></td></tr>)}
+       {!paymentsQuery.isLoading && !paymentsQuery.isError && (paymentsQuery.data?.length ?? 0) === 0 && <tr><td colSpan={7} className="px-5 py-14 text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-secondary text-secondary-foreground"><ReceiptText className="h-5 w-5" /></div><div className="mt-3 text-sm font-extrabold">No receipts in this view</div><p className="mt-1 text-[11px] text-muted-foreground">Record a staff-received payment to begin the audit trail.</p><button onClick={() => setRecordOpen(true)} className="mt-3 text-[11px] font-bold text-primary">Record payment</button></td></tr>}</tbody></table></div>
     </section>
     {recordOpen && <PaymentForm
       currency={currency}
@@ -156,7 +160,82 @@ export function PaymentsPage() {
       void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
     }} />}
+     {receiptPayment && <PaymentReceiptModal
+       payment={receiptPayment}
+       customer={customersQuery.data?.find((item) => item.id === receiptPayment.customerId)}
+       tenant={tenantQuery.data}
+       settings={settingsQuery.data}
+       loading={customersQuery.isLoading || tenantQuery.isLoading || settingsQuery.isLoading}
+       error={customersQuery.error ?? tenantQuery.error ?? settingsQuery.error}
+       retry={() => {
+         void customersQuery.refetch();
+         void tenantQuery.refetch();
+         void settingsQuery.refetch();
+       }}
+       onClose={() => setReceiptPayment(null)}
+     />}
   </div>;
+}
+
+function PaymentReceiptModal({ payment, customer, tenant, settings, loading, error, retry, onClose }: {
+  payment: Payment;
+  customer?: Customer;
+  tenant?: TenantContext;
+  settings?: TenantSettings;
+  loading: boolean;
+  error: unknown;
+  retry: () => void;
+  onClose: () => void;
+}) {
+  const printReady = !!customer && !!tenant && !!settings && !loading && !error;
+  const receiptDocument = customer && tenant && settings
+    ? <PaymentReceiptDocument payment={payment} customer={customer} tenant={tenant} settings={settings} />
+    : null;
+  return createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/35 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="receipt-dialog-title" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
+    <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-background shadow-2xl sm:max-w-3xl sm:rounded-2xl">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/95 px-5 py-3 print:hidden">
+        <div><div className="text-[10px] font-bold uppercase tracking-[.16em] text-primary">Payment receipt</div><div id="receipt-dialog-title" className="mt-0.5 text-sm font-extrabold">{payment.number}</div></div>
+        <div className="flex gap-2"><Button testId="button-print-payment-receipt" variant="secondary" onClick={() => window.print()} disabled={!printReady}><Printer className="h-3.5 w-3.5" /> Print / save PDF</Button><button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Close payment receipt" data-testid="button-close-payment-receipt"><X className="h-4 w-4" /></button></div>
+      </div>
+      <div className="min-h-[360px] bg-card p-6 sm:p-10">
+        {loading && <div className="space-y-4"><div className="h-10 w-40 animate-pulse rounded bg-muted" /><div className="h-5 w-full animate-pulse rounded bg-muted" /><div className="h-32 animate-pulse rounded bg-muted" /></div>}
+        {!!error && <ErrorBox error={error} retry={retry} />}
+        {!loading && !error && !customer && <ErrorBox error={new Error('Customer details for this payment could not be found.')} retry={retry} />}
+        {printReady && receiptDocument}
+      </div>
+    </div>
+    {printReady && receiptDocument ? createPortal(<div id="finance-print-root">{receiptDocument}</div>, document.body) : null}
+  </div>, document.body);
+}
+
+function PaymentReceiptDocument({ payment, customer, tenant, settings }: { payment: Payment; customer: Customer; tenant: TenantContext; settings: TenantSettings }) {
+  const currency = 'GHS';
+  const appliedAmount = Math.max(0, payment.amount - payment.unallocatedAmount);
+  const method = payment.method.replaceAll('_', ' ');
+  return <article className="mx-auto max-w-[760px] text-foreground">
+    <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
+      <div className="flex gap-4">
+        {tenant.logoUrl ? <img src={tenant.logoUrl} alt={`${settings.tradingName} logo`} className="h-14 w-14 rounded-lg object-contain" /> : <div className="grid h-14 w-14 place-items-center rounded-xl bg-primary text-lg font-black text-primary-foreground">RB</div>}
+        <div><div className="text-xl font-black tracking-tight">{settings.tradingName || tenant.tradingName}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
+      </div>
+      <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Payment receipt</div><div className="mt-1 text-2xl font-black tracking-tight">{payment.number}</div><div className="mt-2 text-[10px] text-muted-foreground">Received {dateLabel(payment.paymentDate)}</div></div>
+    </header>
+    <section className="grid gap-6 py-7 sm:grid-cols-2">
+      <div><div className="text-[9px] font-bold uppercase tracking-[.15em] text-muted-foreground">Received from</div><div className="mt-2 text-sm font-extrabold">{customer.name}</div><div className="mt-1 text-[11px] text-muted-foreground">Account {customer.code}</div><div className="mt-1 text-[11px] text-muted-foreground">{customer.phone || 'Phone not provided'}</div><div className="text-[11px] text-muted-foreground">{customer.email || 'Email not provided'}</div></div>
+      <div className="grid grid-cols-2 gap-3 text-[11px]"><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Payment method</div><div className="mt-1 font-semibold capitalize">{method}</div></div><div><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Currency</div><div className="mt-1 font-semibold">{currency}</div></div><div className="col-span-2"><div className="text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground">Reference</div><div className="mt-1 font-semibold">{payment.reference || '—'}</div></div></div>
+    </section>
+    <div className="rounded-xl border border-border bg-secondary/50 p-5 text-center"><div className="text-[9px] font-bold uppercase tracking-[.16em] text-muted-foreground">Amount received</div><div className="mt-2 font-mono text-3xl font-black tracking-tight">{money(payment.amount, currency)}</div></div>
+    <section className="mt-7">
+      <h2 className="mb-3 text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">Allocation details</h2>
+      <table className="w-full border-collapse text-left text-[11px]"><thead><tr className="border-y border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[.12em] text-muted-foreground"><th className="py-3 pr-3">Applied to</th><th className="py-3 pl-2 text-right">Amount</th></tr></thead><tbody>
+        {payment.allocations.map((allocation) => <tr key={allocation.invoiceId} className="border-b border-border/80"><td className="py-3 pr-3 font-semibold">Invoice {allocation.invoiceNumber}</td><td className="py-3 pl-2 text-right font-mono font-bold">{money(allocation.amount, currency)}</td></tr>)}
+        {payment.unallocatedAmount > 0 && <tr className="border-b border-border/80"><td className="py-3 pr-3 font-semibold">Customer account credit</td><td className="py-3 pl-2 text-right font-mono font-bold">{money(payment.unallocatedAmount, currency)}</td></tr>}
+        {payment.allocations.length === 0 && payment.unallocatedAmount === 0 && <tr><td className="py-3 text-muted-foreground">No invoice allocation recorded</td><td className="py-3 text-right font-mono">{money(0, currency)}</td></tr>}
+      </tbody></table>
+    </section>
+    <div className="ml-auto mt-5 w-full max-w-[310px] space-y-2 text-[11px]"><MoneyRow label="Applied to invoices" value={appliedAmount} currency={currency} /><MoneyRow label="Unallocated account credit" value={payment.unallocatedAmount} currency={currency} /><div className="flex justify-between border-t border-border pt-3 text-sm font-extrabold"><span>Total received</span><span className="font-mono">{money(payment.amount, currency)}</span></div></div>
+    <footer className="mt-9 border-t border-border pt-4 text-[10px] leading-5 text-muted-foreground"><div className="font-bold text-foreground">Notes</div><div className="mt-1 whitespace-pre-wrap">{payment.notes || 'No additional notes.'}</div><div className="mt-5 border-t border-border pt-3">Payment received by {settings.tradingName || tenant.tradingName}. Please retain this receipt for your records.</div></footer>
+  </article>;
 }
 
 function StatementPanel({ customerId, customerName, onBack }: { customerId: string; customerName: string; onBack: () => void }) {

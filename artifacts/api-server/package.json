@@ -13,6 +13,7 @@
     "@clerk/express": "^2.1.69",
     "@clerk/shared": "^4.33.0",
     "@google-cloud/storage": "^8.4.0",
+    "@vercel/blob": "^2.8.1",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
     "cookie-parser": "^1.4.7",

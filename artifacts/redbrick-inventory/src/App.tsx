@@ -333,16 +333,6 @@ function AppShell({ children }: { children: ReactNode }) {
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="mb-5 rounded-xl border border-sidebar-border bg-sidebar-accent/60 px-3 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/15 font-mono text-[10px] font-medium text-primary">{context?.shortCode ?? 'RB'}</div>
-            <div className="min-w-0">
-              <div className="truncate text-[12px] font-bold text-sidebar-foreground">{context?.tradingName ?? 'RedBrick workspace'}</div>
-              <div className="mt-0.5 truncate font-mono text-[9px] uppercase tracking-[0.1em] text-sidebar-foreground/45">GHS · {context?.timezone ?? 'UTC'}</div>
-            </div>
-            <ChevronDown className="ml-auto h-3.5 w-3.5 text-sidebar-foreground/40" />
-          </div>
-        </div>
         <nav className="flex-1 space-y-6 overflow-y-auto" aria-label="Primary navigation">
           {navGroups.map((group) => (
             <div key={group.label}>
