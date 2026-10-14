@@ -9,8 +9,10 @@ import {
 } from "@workspace/api-zod";
 import {
   activityItemsTable,
+  auditLogsTable,
   customersTable,
   db,
+  inventoryBalancesTable,
   invoiceLinesTable,
   invoicesTable,
   productsTable,
@@ -21,6 +23,16 @@ import {
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
+
+const asCalendarDate = (rawValue: unknown, parsedValue: Date) => {
+  if (typeof rawValue === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawValue)) {
+    const date = new Date(`${rawValue}T00:00:00.000Z`);
+    if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === rawValue) {
+      return rawValue;
+    }
+  }
+  return parsedValue.toISOString().slice(0, 10);
+};
 
 async function invoiceResponse(id: string) {
   const [invoice] = await db
@@ -69,7 +81,13 @@ async function invoiceResponse(id: string) {
     .innerJoin(productsTable, eq(productsTable.id, invoiceLinesTable.productId))
     .where(eq(invoiceLinesTable.invoiceId, id));
 
-  return { ...invoice, lines };
+  const today = new Date().toISOString().slice(0, 10);
+  const status =
+    invoice.status === "issued" && invoice.dueDate < today
+      ? "overdue"
+      : invoice.status;
+
+  return { ...invoice, status, lines };
 }
 
 router.get("/invoices", async (_req, res): Promise<void> => {
@@ -91,6 +109,12 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
 
   const input = parsed.data;
+  const issueDate = asCalendarDate(req.body.issueDate, input.issueDate);
+  const dueDate = asCalendarDate(req.body.dueDate, input.dueDate);
+  if (dueDate < issueDate) {
+    res.status(400).json({ error: "Due date cannot be before the issue date" });
+    return;
+  }
   const [customer, warehouse, settings] = await Promise.all([
     db
       .select()
@@ -165,8 +189,8 @@ router.post("/invoices", async (req, res): Promise<void> => {
         warehouseId: input.warehouseId,
         number,
         status: "draft",
-        issueDate: input.issueDate.toISOString().slice(0, 10),
-        dueDate: input.dueDate.toISOString().slice(0, 10),
+        issueDate,
+        dueDate,
         subtotal,
         total: subtotal,
         notes: input.notes,
@@ -184,6 +208,14 @@ router.post("/invoices", async (req, res): Promise<void> => {
         lineTotal: line.lineTotal,
       })),
     );
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "invoice.draft.created",
+      entityType: "invoice",
+      entityId: created.id,
+      afterValue: { number, customerId: input.customerId, subtotal, total: subtotal },
+    });
     return [created];
   });
 
@@ -208,7 +240,8 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
           eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
         ),
       )
-      .limit(1);
+      .limit(1)
+      .for("update");
     if (!invoice) return { error: "Invoice not found", status: 404 as const };
     if (invoice.status !== "draft") {
       return { error: "Only draft invoices can be posted", status: 409 as const };
@@ -223,42 +256,139 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       .from(tenantSettingsTable)
       .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
       .limit(1);
+    const [warehouse] = await tx
+      .select({ name: warehousesTable.name })
+      .from(warehousesTable)
+      .where(
+        and(
+          eq(warehousesTable.id, invoice.warehouseId),
+          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1);
 
+    const requiredByProduct = new Map<string, number>();
     for (const line of lines) {
+      requiredByProduct.set(
+        line.productId,
+        (requiredByProduct.get(line.productId) ?? 0) + Number(line.quantity),
+      );
+    }
+
+    const lockedProducts = new Map<
+      string,
+      { product: (typeof productsTable)["$inferSelect"]; averageCost: number }
+    >();
+    for (const [productId, requiredQuantity] of requiredByProduct) {
       const [product] = await tx
         .select()
         .from(productsTable)
         .where(
           and(
-            eq(productsTable.id, line.productId),
+            eq(productsTable.id, productId),
             eq(productsTable.tenantId, REDBRICK_TENANT_ID),
           ),
         )
-        .limit(1);
+        .limit(1)
+        .for("update");
+      const [balance] = await tx
+        .select()
+        .from(inventoryBalancesTable)
+        .where(
+          and(
+            eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+            eq(inventoryBalancesTable.productId, productId),
+            eq(inventoryBalancesTable.warehouseId, invoice.warehouseId),
+          ),
+        )
+        .limit(1)
+        .for("update");
       if (
         !product ||
         (!settings[0]?.negativeInventoryEnabled &&
-          Number(product.stockOnHand) < Number(line.quantity))
+          Number(balance?.quantity ?? 0) < requiredQuantity)
       ) {
         return {
-          error: `Insufficient stock for ${product?.name ?? "a product"}`,
+          error: `Insufficient stock at ${warehouse?.name ?? "the selected warehouse"} for ${product?.name ?? "a product"}`,
           status: 409 as const,
         };
       }
+      lockedProducts.set(productId, {
+        product,
+        averageCost: Number(balance?.averageCost ?? 0),
+      });
+    }
+
+    // All stock requirements are checked while the affected product rows are
+    // locked, before any balance, invoice, or receivable changes are written.
+    for (const [productId, requiredQuantity] of requiredByProduct) {
+      const stock = lockedProducts.get(productId);
       await tx
         .update(productsTable)
         .set({
-          stockOnHand: sql`${productsTable.stockOnHand} - ${line.quantity}`,
+          stockOnHand: sql`${productsTable.stockOnHand} - ${requiredQuantity}`,
           updatedAt: new Date(),
         })
-        .where(eq(productsTable.id, line.productId));
+        .where(
+          and(
+            eq(productsTable.id, productId),
+            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          ),
+        );
+      const [balance] = await tx
+        .select()
+        .from(inventoryBalancesTable)
+        .where(
+          and(
+            eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+            eq(inventoryBalancesTable.productId, productId),
+            eq(inventoryBalancesTable.warehouseId, invoice.warehouseId),
+          ),
+        )
+        .limit(1);
+      if (balance) {
+        await tx
+          .update(inventoryBalancesTable)
+          .set({
+            quantity: sql`${inventoryBalancesTable.quantity} - ${requiredQuantity}`,
+            updatedAt: new Date(),
+          })
+          .where(eq(inventoryBalancesTable.id, balance.id));
+      } else {
+        await tx.insert(inventoryBalancesTable).values({
+          tenantId: REDBRICK_TENANT_ID,
+          productId,
+          warehouseId: invoice.warehouseId,
+          quantity: -requiredQuantity,
+          averageCost: 0,
+        });
+      }
+      const valueReduction = requiredQuantity * (stock?.averageCost ?? 0);
+      if (valueReduction > 0) {
+        await tx
+          .update(warehousesTable)
+          .set({
+            stockValue: sql`${warehousesTable.stockValue} - ${valueReduction}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(warehousesTable.id, invoice.warehouseId),
+              eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+            ),
+          );
+      }
+    }
+
+    for (const line of lines) {
+      const stock = lockedProducts.get(line.productId);
       await tx.insert(inventoryMovementsTable).values({
         tenantId: REDBRICK_TENANT_ID,
         productId: line.productId,
         warehouseId: invoice.warehouseId,
         movementType: "stock_out",
         quantity: line.quantity,
-        unitCost: line.unitPrice,
+        unitCost: stock?.averageCost ?? 0,
         reference: invoice.number,
         reason: "Invoice posted",
         actorProfileId: res.locals.profileId as string | undefined,
@@ -283,6 +413,20 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       description: "Invoice posted and stock deducted",
       amount: invoice.total,
       actor: "Workspace member",
+    });
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "invoice.posted",
+      entityType: "invoice",
+      entityId: invoice.id,
+      beforeValue: { status: invoice.status },
+      afterValue: {
+        status: "issued",
+        number: invoice.number,
+        total: Number(invoice.total),
+        warehouseId: invoice.warehouseId,
+      },
     });
     return { id: invoice.id };
   });

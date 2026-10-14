@@ -7,6 +7,8 @@ import {
   ListInventoryMovementsResponse,
 } from "@workspace/api-zod";
 import {
+  activityItemsTable,
+  auditLogsTable,
   db,
   inventoryBalancesTable,
   inventoryMovementsTable,
@@ -131,8 +133,9 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
   }
 
   const input = parsed.data;
-  const [product, warehouse, settings] = await Promise.all([
-    db
+  const actorProfileId = res.locals.profileId as string | undefined;
+  const result = await db.transaction(async (tx) => {
+    const [product] = await tx
       .select()
       .from(productsTable)
       .where(
@@ -141,8 +144,9 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
           eq(productsTable.tenantId, REDBRICK_TENANT_ID),
         ),
       )
-      .limit(1),
-    db
+      .limit(1)
+      .for("update");
+    const [warehouse] = await tx
       .select()
       .from(warehousesTable)
       .where(
@@ -151,31 +155,46 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
           eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
         ),
       )
-      .limit(1),
-    db
+      .limit(1);
+    const [settings] = await tx
       .select()
       .from(tenantSettingsTable)
       .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
-      .limit(1),
-  ]);
+      .limit(1);
 
-  if (!product[0] || !warehouse[0]) {
-    res.status(404).json({ error: "Product or warehouse not found" });
-    return;
-  }
+    if (!product || !warehouse) {
+      return { error: "Product or warehouse not found", status: 404 as const };
+    }
 
-  const signedQuantity = Number(input.quantity) * movementSign(input.movementType);
-  if (
-    signedQuantity < 0 &&
-    Number(product[0].stockOnHand) + signedQuantity < 0 &&
-    !settings[0]?.negativeInventoryEnabled
-  ) {
-    res.status(409).json({ error: "Movement would take stock below zero" });
-    return;
-  }
+    const signedQuantity =
+      Number(input.quantity) * movementSign(input.movementType);
+    const [balance] = await tx
+      .select()
+      .from(inventoryBalancesTable)
+      .where(
+        and(
+          eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(inventoryBalancesTable.productId, input.productId),
+          eq(inventoryBalancesTable.warehouseId, input.warehouseId),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    const currentAtWarehouse = Number(balance?.quantity ?? 0);
+    const currentTotal = Number(product.stockOnHand);
 
-  const actorProfileId = res.locals.profileId as string | undefined;
-  const [movement] = await db.transaction(async (tx) => {
+    if (
+      signedQuantity < 0 &&
+      (currentAtWarehouse + signedQuantity < 0 ||
+        currentTotal + signedQuantity < 0) &&
+      !settings?.negativeInventoryEnabled
+    ) {
+      return {
+        error: "Movement would take stock below zero at this warehouse",
+        status: 409 as const,
+      };
+    }
+
     const [created] = await tx
       .insert(inventoryMovementsTable)
       .values({
@@ -203,18 +222,6 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
           eq(productsTable.tenantId, REDBRICK_TENANT_ID),
         ),
       );
-
-    const [balance] = await tx
-      .select()
-      .from(inventoryBalancesTable)
-      .where(
-        and(
-          eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
-          eq(inventoryBalancesTable.productId, input.productId),
-          eq(inventoryBalancesTable.warehouseId, input.warehouseId),
-        ),
-      )
-      .limit(1);
 
     if (balance) {
       await tx
@@ -248,16 +255,41 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
         ),
       );
 
-    return [created];
+    await tx.insert(activityItemsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      type: "stock",
+      title: `${product.name} stock ${signedQuantity >= 0 ? "increased" : "reduced"}`,
+      description: `${Math.abs(Number(input.quantity))} ${product.unit} · ${warehouse.name}`,
+      amount: Number(input.quantity) * Number(input.unitCost),
+      actor: "Workspace member",
+    });
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: actorProfileId,
+      action: "inventory.movement.created",
+      entityType: "inventory_movement",
+      entityId: created.id,
+      afterValue: {
+        productId: input.productId,
+        warehouseId: input.warehouseId,
+        movementType: input.movementType,
+        quantity: input.quantity,
+        signedQuantity,
+        reference: input.reference,
+        reason: input.reason,
+      },
+    });
+
+    return { id: created.id };
   });
 
-  if (!movement) {
-    res.status(500).json({ error: "Could not record movement" });
+  if ("error" in result) {
+    res.status(result.status ?? 500).json({ error: result.error });
     return;
   }
 
   res.status(201).json(
-    CreateInventoryMovementResponse.parse(await movementResponse(movement.id)),
+    CreateInventoryMovementResponse.parse(await movementResponse(result.id)),
   );
 });
 

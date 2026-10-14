@@ -42,7 +42,7 @@ Multi-tenant inventory, sales and receivables operations software for companies 
 
 ## Product
 
-The current slice provides a live operations dashboard, tenant context/settings, customers, products, warehouses and responsive entry points for inventory, invoicing, payments, returns, write-offs, promotions and reporting. The next slices add the ledger and transactional posting paths behind those entry points.
+The development slice provides a live operations dashboard, tenant context/settings, customers, products, warehouses, an inventory movement ledger, and invoice drafts with atomic stock-deducting posting. Payments, returns, write-offs, promotions and reporting remain responsive entry points for later development.
 
 ## User preferences
 

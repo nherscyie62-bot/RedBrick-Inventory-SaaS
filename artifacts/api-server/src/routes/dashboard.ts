@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   GetDashboardActivityResponse,
   GetDashboardSummaryResponse,
@@ -7,6 +7,7 @@ import {
 import {
   activityItemsTable,
   customersTable,
+  invoicesTable,
   productsTable,
   warehousesTable,
   db,
@@ -19,8 +20,10 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
   const monthStart = new Date();
   monthStart.setUTCDate(1);
   monthStart.setUTCHours(0, 0, 0, 0);
+  const monthStartDate = monthStart.toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
 
-  const [customers, products, warehouses, monthlySales] = await Promise.all([
+  const [customers, products, warehouses, sales] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(customersTable)
@@ -41,24 +44,28 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       .from(warehousesTable)
       .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID)),
     db
-      .select({ total: sql<number>`coalesce(sum(${activityItemsTable.amount}), 0)::numeric` })
-      .from(activityItemsTable)
+      .select({
+        todaySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} = ${today}), 0)::numeric`,
+        monthlySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} >= ${monthStartDate}), 0)::numeric`,
+        outstanding: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid')), 0)::numeric`,
+        overdue: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid') and ${invoicesTable.dueDate} < ${today}), 0)::numeric`,
+      })
+      .from(invoicesTable)
       .where(
         and(
-          eq(activityItemsTable.tenantId, REDBRICK_TENANT_ID),
-          eq(activityItemsTable.type, "invoice"),
-          gte(activityItemsTable.occurredAt, monthStart),
+          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid')`,
         ),
       ),
   ]);
 
-  const monthlyTotal = Number(monthlySales[0]?.total ?? 0);
+  const totals = sales[0];
   res.json(
     GetDashboardSummaryResponse.parse({
-      todaySales: monthlyTotal,
-      monthlySales: monthlyTotal,
-      outstandingReceivables: 25880,
-      overdueReceivables: 7640,
+      todaySales: Number(totals?.todaySales ?? 0),
+      monthlySales: Number(totals?.monthlySales ?? 0),
+      outstandingReceivables: Number(totals?.outstanding ?? 0),
+      overdueReceivables: Number(totals?.overdue ?? 0),
       inventoryValue: Number(warehouses[0]?.inventoryValue ?? 0),
       lowStockItems: Number(products[0]?.lowStock ?? 0),
       topProduct: "Premium Storage Box",

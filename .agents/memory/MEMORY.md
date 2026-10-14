@@ -1,0 +1,1 @@
+- [Legacy inventory balances](legacy-inventory-balances.md) — old aggregate stock was assigned to the default warehouse; unknown costs remain zero.
