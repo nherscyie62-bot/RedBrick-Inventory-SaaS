@@ -820,6 +820,313 @@ export interface CompletedStorageUpload {
   sizeBytes: number;
 }
 
+export type ReportsOverviewCurrency = typeof ReportsOverviewCurrency[keyof typeof ReportsOverviewCurrency];
+
+
+export const ReportsOverviewCurrency = {
+  GHS: 'GHS',
+} as const;
+
+export interface ReportKpis {
+  todaySales: number;
+  monthlySales: number;
+  periodSales: number;
+  invoiceCount: number;
+  outstandingReceivables: number;
+  overdueReceivables: number;
+  inventoryValue: number;
+  lowStockItems: number;
+  outOfStockItems: number;
+  returnCredits: number;
+  postedWriteoffCost: number;
+  postedPromotionCost: number;
+}
+
+export interface ReportSalesDaily {
+  date: string;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesByCustomer {
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesByProduct {
+  productId: string;
+  sku: string;
+  productName: string;
+  category: string;
+  quantity: number;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesByWarehouse {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesByCategory {
+  category: string;
+  quantity: number;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesBySalesperson {
+  /** @nullable */
+  salespersonId: string | null;
+  salesperson: string;
+  sales: number;
+  invoiceCount: number;
+}
+
+export interface ReportSalesSection {
+  trend: ReportSalesDaily[];
+  byCustomer: ReportSalesByCustomer[];
+  byProduct: ReportSalesByProduct[];
+  byWarehouse: ReportSalesByWarehouse[];
+  byCategory: ReportSalesByCategory[];
+  bySalesperson: ReportSalesBySalesperson[];
+}
+
+export interface ReportReceivableStatus {
+  status: string;
+  invoiceCount: number;
+  balance: number;
+}
+
+export interface ReportReceivableInvoice {
+  invoiceId: string;
+  number: string;
+  customerCode: string;
+  customerName: string;
+  issueDate: string;
+  dueDate: string;
+  status: string;
+  total: number;
+  amountPaid: number;
+  creditedAmount: number;
+  balance: number;
+}
+
+export interface ReportReceivablesSection {
+  includesOpeningBalances: boolean;
+  byStatus: ReportReceivableStatus[];
+  openInvoices: ReportReceivableInvoice[];
+}
+
+export interface ReportInventoryProduct {
+  productId: string;
+  sku: string;
+  productName: string;
+  category: string;
+  unit: string;
+  stockOnHand: number;
+  reorderLevel: number;
+  stockValue: number;
+  lowStock: boolean;
+  outOfStock: boolean;
+}
+
+export interface ReportInventoryWarehouse {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: string;
+  productCount: number;
+  quantity: number;
+  stockValue: number;
+}
+
+export interface ReportInventoryMovement {
+  id: string;
+  occurredAt: string;
+  movementType: string;
+  productSku: string;
+  productName: string;
+  warehouseName: string;
+  quantity: number;
+  unitCost: number;
+  reference: string;
+  reason: string;
+}
+
+export interface ReportInventorySection {
+  products: ReportInventoryProduct[];
+  byWarehouse: ReportInventoryWarehouse[];
+  movements: ReportInventoryMovement[];
+  movementCount: number;
+}
+
+export interface ReportReturnReason {
+  reason: string;
+  returnCount: number;
+  quantity: number;
+  creditAmount: number;
+}
+
+export interface ReportReturnDisposition {
+  disposition: string;
+  lineCount: number;
+  quantity: number;
+  returnedValue: number;
+}
+
+export interface ReportReturnRow {
+  id: string;
+  number: string;
+  returnDate: string;
+  customerName: string;
+  invoiceNumber: string;
+  reason: string;
+  status: string;
+  quantity: number;
+  creditAmount: number;
+}
+
+export interface ReportReturnsSection {
+  byReason: ReportReturnReason[];
+  byDisposition: ReportReturnDisposition[];
+  items: ReportReturnRow[];
+  totalCount: number;
+}
+
+export interface ReportLossReason {
+  reason: string;
+  writeoffCount: number;
+  quantity: number;
+  totalCost: number;
+}
+
+export interface ReportWriteoffRow {
+  id: string;
+  number: string;
+  createdAt: string;
+  warehouseName: string;
+  status: string;
+  reason: string;
+  quantity: number;
+  totalCost: number;
+  requestedBy: string;
+  /** @nullable */
+  approvedBy: string | null;
+}
+
+export interface ReportLossesSection {
+  byReason: ReportLossReason[];
+  items: ReportWriteoffRow[];
+  totalCount: number;
+}
+
+export interface ReportPromotionCampaign {
+  campaignName: string;
+  campaignCount: number;
+  quantity: number;
+  totalCost: number;
+}
+
+export interface ReportPromotionDestination {
+  destination: string;
+  distributionCount: number;
+  quantity: number;
+  totalCost: number;
+}
+
+export interface ReportPromotionProduct {
+  productSku: string;
+  productName: string;
+  quantity: number;
+  totalCost: number;
+}
+
+export interface ReportPromotionRow {
+  id: string;
+  number: string;
+  campaignDate: string;
+  campaignName: string;
+  destination: string;
+  status: string;
+  quantity: number;
+  totalCost: number;
+}
+
+export interface ReportPromotionsSection {
+  byCampaign: ReportPromotionCampaign[];
+  byDestination: ReportPromotionDestination[];
+  byProduct: ReportPromotionProduct[];
+  items: ReportPromotionRow[];
+  totalCount: number;
+}
+
+export interface ReportCustomerPerformance {
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  category: string;
+  status: string;
+  invoiceCount: number;
+  salesTotal: number;
+  receivedTotal: number;
+  currentBalance: number;
+  overdueBalance: number;
+}
+
+export interface ReportCustomersSection {
+  performance: ReportCustomerPerformance[];
+  totalCount: number;
+}
+
+export interface ReportAuditRow {
+  id: string;
+  createdAt: string;
+  actor: string;
+  action: string;
+  entityType: string;
+  /** @nullable */
+  entityId: string | null;
+}
+
+export interface ReportAuditSection {
+  items: ReportAuditRow[];
+  totalCount: number;
+  truncated: boolean;
+}
+
+export interface ReportsOverview {
+  currency: ReportsOverviewCurrency;
+  fromDate: string;
+  toDate: string;
+  asOfDate: string;
+  kpis: ReportKpis;
+  sales: ReportSalesSection;
+  receivables: ReportReceivablesSection;
+  inventory: ReportInventorySection;
+  returns: ReportReturnsSection;
+  losses: ReportLossesSection;
+  promotions: ReportPromotionsSection;
+  customers: ReportCustomersSection;
+  audit: ReportAuditSection;
+}
+
+export type GetReportsOverviewParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+fromDate: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+toDate: string;
+};
+
 export type ListPaymentsParams = {
 customerId?: string;
 };

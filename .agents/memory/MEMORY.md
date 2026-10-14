@@ -2,3 +2,4 @@
 - [Legacy account balances](legacy-account-balances.md) — seeded customer balances carry forward; never invent receipts to reconcile old invoices.
 - [Orval parameter names](orval-parameter-names.md) — mixed path/query operations can cause validator/type export collisions.
 - [Ghana cedi currency policy](ghana-cedi-currency.md) — RedBrick money displays and inputs use GHS throughout.
+- [Product sales allocation](product-sales-allocation.md) — product/category sales split posted invoice totals proportionally across line values.

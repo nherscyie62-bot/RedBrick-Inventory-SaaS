@@ -117,6 +117,243 @@ export const GetDashboardSummaryResponse = zod.object({
 
 
 /**
+ * @summary Get date-filtered operating reports
+ */
+export const getReportsOverviewQueryFromDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getReportsOverviewQueryToDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetReportsOverviewQueryParams = zod.object({
+  "fromDate": zod.coerce.string().regex(getReportsOverviewQueryFromDateRegExp),
+  "toDate": zod.coerce.string().regex(getReportsOverviewQueryToDateRegExp)
+})
+
+export const GetReportsOverviewResponse = zod.object({
+  "currency": zod.enum(['GHS']),
+  "fromDate": zod.string(),
+  "toDate": zod.string(),
+  "asOfDate": zod.string(),
+  "kpis": zod.object({
+  "todaySales": zod.number(),
+  "monthlySales": zod.number(),
+  "periodSales": zod.number(),
+  "invoiceCount": zod.number().int(),
+  "outstandingReceivables": zod.number(),
+  "overdueReceivables": zod.number(),
+  "inventoryValue": zod.number(),
+  "lowStockItems": zod.number().int(),
+  "outOfStockItems": zod.number().int(),
+  "returnCredits": zod.number(),
+  "postedWriteoffCost": zod.number(),
+  "postedPromotionCost": zod.number()
+}),
+  "sales": zod.object({
+  "trend": zod.array(zod.object({
+  "date": zod.string(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})),
+  "byCustomer": zod.array(zod.object({
+  "customerId": zod.string().uuid(),
+  "customerCode": zod.string(),
+  "customerName": zod.string(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})),
+  "byProduct": zod.array(zod.object({
+  "productId": zod.string().uuid(),
+  "sku": zod.string(),
+  "productName": zod.string(),
+  "category": zod.string(),
+  "quantity": zod.number(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})),
+  "byWarehouse": zod.array(zod.object({
+  "warehouseId": zod.string().uuid(),
+  "warehouseCode": zod.string(),
+  "warehouseName": zod.string(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})),
+  "byCategory": zod.array(zod.object({
+  "category": zod.string(),
+  "quantity": zod.number(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})),
+  "bySalesperson": zod.array(zod.object({
+  "salespersonId": zod.string().uuid().nullable(),
+  "salesperson": zod.string(),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+}))
+}),
+  "receivables": zod.object({
+  "includesOpeningBalances": zod.boolean(),
+  "byStatus": zod.array(zod.object({
+  "status": zod.string(),
+  "invoiceCount": zod.number().int(),
+  "balance": zod.number()
+})),
+  "openInvoices": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "number": zod.string(),
+  "customerCode": zod.string(),
+  "customerName": zod.string(),
+  "issueDate": zod.string(),
+  "dueDate": zod.string(),
+  "status": zod.string(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "balance": zod.number()
+}))
+}),
+  "inventory": zod.object({
+  "products": zod.array(zod.object({
+  "productId": zod.string().uuid(),
+  "sku": zod.string(),
+  "productName": zod.string(),
+  "category": zod.string(),
+  "unit": zod.string(),
+  "stockOnHand": zod.number(),
+  "reorderLevel": zod.number(),
+  "stockValue": zod.number(),
+  "lowStock": zod.boolean(),
+  "outOfStock": zod.boolean()
+})),
+  "byWarehouse": zod.array(zod.object({
+  "warehouseId": zod.string().uuid(),
+  "warehouseCode": zod.string(),
+  "warehouseName": zod.string(),
+  "productCount": zod.number().int(),
+  "quantity": zod.number(),
+  "stockValue": zod.number()
+})),
+  "movements": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "occurredAt": zod.coerce.date(),
+  "movementType": zod.string(),
+  "productSku": zod.string(),
+  "productName": zod.string(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "unitCost": zod.number(),
+  "reference": zod.string(),
+  "reason": zod.string()
+})),
+  "movementCount": zod.number().int()
+}),
+  "returns": zod.object({
+  "byReason": zod.array(zod.object({
+  "reason": zod.string(),
+  "returnCount": zod.number().int(),
+  "quantity": zod.number(),
+  "creditAmount": zod.number()
+})),
+  "byDisposition": zod.array(zod.object({
+  "disposition": zod.string(),
+  "lineCount": zod.number().int(),
+  "quantity": zod.number(),
+  "returnedValue": zod.number()
+})),
+  "items": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "returnDate": zod.string(),
+  "customerName": zod.string(),
+  "invoiceNumber": zod.string(),
+  "reason": zod.string(),
+  "status": zod.string(),
+  "quantity": zod.number(),
+  "creditAmount": zod.number()
+})),
+  "totalCount": zod.number().int()
+}),
+  "losses": zod.object({
+  "byReason": zod.array(zod.object({
+  "reason": zod.string(),
+  "writeoffCount": zod.number().int(),
+  "quantity": zod.number(),
+  "totalCost": zod.number()
+})),
+  "items": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "warehouseName": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "quantity": zod.number(),
+  "totalCost": zod.number(),
+  "requestedBy": zod.string(),
+  "approvedBy": zod.string().nullable()
+})),
+  "totalCount": zod.number().int()
+}),
+  "promotions": zod.object({
+  "byCampaign": zod.array(zod.object({
+  "campaignName": zod.string(),
+  "campaignCount": zod.number().int(),
+  "quantity": zod.number(),
+  "totalCost": zod.number()
+})),
+  "byDestination": zod.array(zod.object({
+  "destination": zod.string(),
+  "distributionCount": zod.number().int(),
+  "quantity": zod.number(),
+  "totalCost": zod.number()
+})),
+  "byProduct": zod.array(zod.object({
+  "productSku": zod.string(),
+  "productName": zod.string(),
+  "quantity": zod.number(),
+  "totalCost": zod.number()
+})),
+  "items": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "campaignDate": zod.string(),
+  "campaignName": zod.string(),
+  "destination": zod.string(),
+  "status": zod.string(),
+  "quantity": zod.number(),
+  "totalCost": zod.number()
+})),
+  "totalCount": zod.number().int()
+}),
+  "customers": zod.object({
+  "performance": zod.array(zod.object({
+  "customerId": zod.string().uuid(),
+  "customerCode": zod.string(),
+  "customerName": zod.string(),
+  "category": zod.string(),
+  "status": zod.string(),
+  "invoiceCount": zod.number().int(),
+  "salesTotal": zod.number(),
+  "receivedTotal": zod.number(),
+  "currentBalance": zod.number(),
+  "overdueBalance": zod.number()
+})),
+  "totalCount": zod.number().int()
+}),
+  "audit": zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string().uuid(),
+  "createdAt": zod.coerce.date(),
+  "actor": zod.string(),
+  "action": zod.string(),
+  "entityType": zod.string(),
+  "entityId": zod.string().uuid().nullable()
+})),
+  "totalCount": zod.number().int(),
+  "truncated": zod.boolean()
+})
+})
+
+
+/**
  * @summary Get recent tenant activity
  */
 export const GetDashboardActivityResponseItem = zod.object({

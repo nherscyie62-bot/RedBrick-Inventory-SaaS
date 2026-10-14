@@ -30,6 +30,7 @@ import type {
   DashboardSummary,
   DefectiveStock,
   GetCustomerStatementParams,
+  GetReportsOverviewParams,
   HealthStatus,
   InventoryBalance,
   InventoryMovement,
@@ -44,6 +45,7 @@ import type {
   ProductInput,
   Promotion,
   PromotionInput,
+  ReportsOverview,
   ReturnableInvoice,
   TenantContext,
   TenantSettings,
@@ -468,6 +470,90 @@ export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReportsOverviewUrl = (params: GetReportsOverviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reports/overview?${stringifiedParams}` : `/api/reports/overview`
+}
+
+/**
+ * @summary Get date-filtered operating reports
+ */
+export const getReportsOverview = async (params: GetReportsOverviewParams, options?: Parameters<typeof customFetch>[1]): Promise<ReportsOverview> => {
+
+  return customFetch<ReportsOverview>(getGetReportsOverviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReportsOverviewQueryKey = (params?: GetReportsOverviewParams,) => {
+    return [
+    `/api/reports/overview`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReportsOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getReportsOverview>>, TError = ErrorType<unknown>>(params: GetReportsOverviewParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportsOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReportsOverviewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReportsOverview>>> = ({ signal }) => getReportsOverview(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReportsOverview>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetReportsOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getReportsOverview>>>
+export type GetReportsOverviewQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get date-filtered operating reports
+ */
+
+export function useGetReportsOverview<TData = Awaited<ReturnType<typeof getReportsOverview>>, TError = ErrorType<unknown>>(
+ params: GetReportsOverviewParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReportsOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetReportsOverviewQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

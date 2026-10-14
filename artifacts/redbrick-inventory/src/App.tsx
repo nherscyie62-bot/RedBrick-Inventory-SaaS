@@ -1,4 +1,4 @@
-import { useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -80,6 +80,8 @@ import NotFound from '@/pages/not-found';
 import { InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
 import { invoiceDraftTotal } from '@/finance/money';
 import { PromotionsPage, ReturnsPage, WriteoffsPage } from '@/exceptions/ExceptionPages';
+
+const ReportsPage = lazy(() => import('@/reports/ReportsPage'));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -1054,8 +1056,6 @@ function InvoicesPage() {
     </div>
   );
 }
-function ReportsPage() { return <WorkspacePage title="Reports" eyebrow="Insights / operating picture" description="Turn your operational data into decisions your team can act on." icon={FileBarChart} primary="Build report" note="Choose the report view that matches the question in front of you: sales, inventory, receivables, or warehouse performance." />; }
-
 function SettingsPage() {
   const settings = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const update = useUpdateTenantSettings();
@@ -1256,7 +1256,7 @@ function Router() {
     <Route path="/returns" component={() => <ProtectedShell><ReturnsPage /></ProtectedShell>} />
     <Route path="/writeoffs" component={() => <ProtectedShell><WriteoffsPage /></ProtectedShell>} />
     <Route path="/promotions" component={() => <ProtectedShell><PromotionsPage /></ProtectedShell>} />
-    <Route path="/reports" component={() => <ProtectedShell><ReportsPage /></ProtectedShell>} />
+    <Route path="/reports" component={() => <ProtectedShell><Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading reports…</div>}><ReportsPage /></Suspense></ProtectedShell>} />
     <Route path="/settings" component={() => <ProtectedShell><SettingsPage /></ProtectedShell>} />
     <Route component={NotFound} />
   </Switch>;

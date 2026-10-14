@@ -11,6 +11,7 @@ tags:
   - name: health
   - name: tenant
   - name: dashboard
+  - name: reports
   - name: customers
   - name: products
   - name: warehouses
@@ -90,6 +91,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
+
+  /reports/overview:
+    get:
+      operationId: getReportsOverview
+      tags: [reports]
+      summary: Get date-filtered operating reports
+      parameters:
+        - name: fromDate
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        - name: toDate
+          in: query
+          required: true
+          schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+      responses:
+        "200":
+          description: Sales, receivables, inventory, returns, losses, promotions, customer and audit reporting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportsOverview"
 
   /dashboard/activity:
     get:
@@ -1646,3 +1669,397 @@ components:
         contentType: { type: string }
         sizeBytes: { type: integer }
       required: [id, objectPath, fileName, contentType, sizeBytes]
+
+    ReportsOverview:
+      type: object
+      properties:
+        currency: { type: string, enum: [GHS] }
+        fromDate: { type: string }
+        toDate: { type: string }
+        asOfDate: { type: string }
+        kpis: { $ref: "#/components/schemas/ReportKpis" }
+        sales: { $ref: "#/components/schemas/ReportSalesSection" }
+        receivables: { $ref: "#/components/schemas/ReportReceivablesSection" }
+        inventory: { $ref: "#/components/schemas/ReportInventorySection" }
+        returns: { $ref: "#/components/schemas/ReportReturnsSection" }
+        losses: { $ref: "#/components/schemas/ReportLossesSection" }
+        promotions: { $ref: "#/components/schemas/ReportPromotionsSection" }
+        customers: { $ref: "#/components/schemas/ReportCustomersSection" }
+        audit: { $ref: "#/components/schemas/ReportAuditSection" }
+      required: [currency, fromDate, toDate, asOfDate, kpis, sales, receivables, inventory, returns, losses, promotions, customers, audit]
+
+    ReportKpis:
+      type: object
+      properties:
+        todaySales: { type: number }
+        monthlySales: { type: number }
+        periodSales: { type: number }
+        invoiceCount: { type: integer }
+        outstandingReceivables: { type: number }
+        overdueReceivables: { type: number }
+        inventoryValue: { type: number }
+        lowStockItems: { type: integer }
+        outOfStockItems: { type: integer }
+        returnCredits: { type: number }
+        postedWriteoffCost: { type: number }
+        postedPromotionCost: { type: number }
+      required: [todaySales, monthlySales, periodSales, invoiceCount, outstandingReceivables, overdueReceivables, inventoryValue, lowStockItems, outOfStockItems, returnCredits, postedWriteoffCost, postedPromotionCost]
+
+    ReportSalesDaily:
+      type: object
+      properties:
+        date: { type: string }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [date, sales, invoiceCount]
+
+    ReportSalesByCustomer:
+      type: object
+      properties:
+        customerId: { type: string, format: uuid }
+        customerCode: { type: string }
+        customerName: { type: string }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [customerId, customerCode, customerName, sales, invoiceCount]
+
+    ReportSalesByProduct:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        sku: { type: string }
+        productName: { type: string }
+        category: { type: string }
+        quantity: { type: number }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [productId, sku, productName, category, quantity, sales, invoiceCount]
+
+    ReportSalesByWarehouse:
+      type: object
+      properties:
+        warehouseId: { type: string, format: uuid }
+        warehouseCode: { type: string }
+        warehouseName: { type: string }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [warehouseId, warehouseCode, warehouseName, sales, invoiceCount]
+
+    ReportSalesByCategory:
+      type: object
+      properties:
+        category: { type: string }
+        quantity: { type: number }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [category, quantity, sales, invoiceCount]
+
+    ReportSalesBySalesperson:
+      type: object
+      properties:
+        salespersonId: { type: ["string", "null"], format: uuid }
+        salesperson: { type: string }
+        sales: { type: number }
+        invoiceCount: { type: integer }
+      required: [salespersonId, salesperson, sales, invoiceCount]
+
+    ReportSalesSection:
+      type: object
+      properties:
+        trend:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesDaily" }
+        byCustomer:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesByCustomer" }
+        byProduct:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesByProduct" }
+        byWarehouse:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesByWarehouse" }
+        byCategory:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesByCategory" }
+        bySalesperson:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSalesBySalesperson" }
+      required: [trend, byCustomer, byProduct, byWarehouse, byCategory, bySalesperson]
+
+    ReportReceivableStatus:
+      type: object
+      properties:
+        status: { type: string }
+        invoiceCount: { type: integer }
+        balance: { type: number }
+      required: [status, invoiceCount, balance]
+
+    ReportReceivableInvoice:
+      type: object
+      properties:
+        invoiceId: { type: string, format: uuid }
+        number: { type: string }
+        customerCode: { type: string }
+        customerName: { type: string }
+        issueDate: { type: string }
+        dueDate: { type: string }
+        status: { type: string }
+        total: { type: number }
+        amountPaid: { type: number }
+        creditedAmount: { type: number }
+        balance: { type: number }
+      required: [invoiceId, number, customerCode, customerName, issueDate, dueDate, status, total, amountPaid, creditedAmount, balance]
+
+    ReportReceivablesSection:
+      type: object
+      properties:
+        includesOpeningBalances: { type: boolean }
+        byStatus:
+          type: array
+          items: { $ref: "#/components/schemas/ReportReceivableStatus" }
+        openInvoices:
+          type: array
+          items: { $ref: "#/components/schemas/ReportReceivableInvoice" }
+      required: [includesOpeningBalances, byStatus, openInvoices]
+
+    ReportInventoryProduct:
+      type: object
+      properties:
+        productId: { type: string, format: uuid }
+        sku: { type: string }
+        productName: { type: string }
+        category: { type: string }
+        unit: { type: string }
+        stockOnHand: { type: number }
+        reorderLevel: { type: number }
+        stockValue: { type: number }
+        lowStock: { type: boolean }
+        outOfStock: { type: boolean }
+      required: [productId, sku, productName, category, unit, stockOnHand, reorderLevel, stockValue, lowStock, outOfStock]
+
+    ReportInventoryWarehouse:
+      type: object
+      properties:
+        warehouseId: { type: string, format: uuid }
+        warehouseCode: { type: string }
+        warehouseName: { type: string }
+        productCount: { type: integer }
+        quantity: { type: number }
+        stockValue: { type: number }
+      required: [warehouseId, warehouseCode, warehouseName, productCount, quantity, stockValue]
+
+    ReportInventoryMovement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        movementType: { type: string }
+        productSku: { type: string }
+        productName: { type: string }
+        warehouseName: { type: string }
+        quantity: { type: number }
+        unitCost: { type: number }
+        reference: { type: string }
+        reason: { type: string }
+      required: [id, occurredAt, movementType, productSku, productName, warehouseName, quantity, unitCost, reference, reason]
+
+    ReportInventorySection:
+      type: object
+      properties:
+        products:
+          type: array
+          items: { $ref: "#/components/schemas/ReportInventoryProduct" }
+        byWarehouse:
+          type: array
+          items: { $ref: "#/components/schemas/ReportInventoryWarehouse" }
+        movements:
+          type: array
+          items: { $ref: "#/components/schemas/ReportInventoryMovement" }
+        movementCount: { type: integer }
+      required: [products, byWarehouse, movements, movementCount]
+
+    ReportReturnReason:
+      type: object
+      properties:
+        reason: { type: string }
+        returnCount: { type: integer }
+        quantity: { type: number }
+        creditAmount: { type: number }
+      required: [reason, returnCount, quantity, creditAmount]
+
+    ReportReturnDisposition:
+      type: object
+      properties:
+        disposition: { type: string }
+        lineCount: { type: integer }
+        quantity: { type: number }
+        returnedValue: { type: number }
+      required: [disposition, lineCount, quantity, returnedValue]
+
+    ReportReturnRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        returnDate: { type: string }
+        customerName: { type: string }
+        invoiceNumber: { type: string }
+        reason: { type: string }
+        status: { type: string }
+        quantity: { type: number }
+        creditAmount: { type: number }
+      required: [id, number, returnDate, customerName, invoiceNumber, reason, status, quantity, creditAmount]
+
+    ReportReturnsSection:
+      type: object
+      properties:
+        byReason:
+          type: array
+          items: { $ref: "#/components/schemas/ReportReturnReason" }
+        byDisposition:
+          type: array
+          items: { $ref: "#/components/schemas/ReportReturnDisposition" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReportReturnRow" }
+        totalCount: { type: integer }
+      required: [byReason, byDisposition, items, totalCount]
+
+    ReportLossReason:
+      type: object
+      properties:
+        reason: { type: string }
+        writeoffCount: { type: integer }
+        quantity: { type: number }
+        totalCost: { type: number }
+      required: [reason, writeoffCount, quantity, totalCost]
+
+    ReportWriteoffRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        createdAt: { type: string, format: date-time }
+        warehouseName: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        quantity: { type: number }
+        totalCost: { type: number }
+        requestedBy: { type: string }
+        approvedBy: { type: ["string", "null"] }
+      required: [id, number, createdAt, warehouseName, status, reason, quantity, totalCost, requestedBy, approvedBy]
+
+    ReportLossesSection:
+      type: object
+      properties:
+        byReason:
+          type: array
+          items: { $ref: "#/components/schemas/ReportLossReason" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReportWriteoffRow" }
+        totalCount: { type: integer }
+      required: [byReason, items, totalCount]
+
+    ReportPromotionCampaign:
+      type: object
+      properties:
+        campaignName: { type: string }
+        campaignCount: { type: integer }
+        quantity: { type: number }
+        totalCost: { type: number }
+      required: [campaignName, campaignCount, quantity, totalCost]
+
+    ReportPromotionDestination:
+      type: object
+      properties:
+        destination: { type: string }
+        distributionCount: { type: integer }
+        quantity: { type: number }
+        totalCost: { type: number }
+      required: [destination, distributionCount, quantity, totalCost]
+
+    ReportPromotionProduct:
+      type: object
+      properties:
+        productSku: { type: string }
+        productName: { type: string }
+        quantity: { type: number }
+        totalCost: { type: number }
+      required: [productSku, productName, quantity, totalCost]
+
+    ReportPromotionRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        campaignDate: { type: string }
+        campaignName: { type: string }
+        destination: { type: string }
+        status: { type: string }
+        quantity: { type: number }
+        totalCost: { type: number }
+      required: [id, number, campaignDate, campaignName, destination, status, quantity, totalCost]
+
+    ReportPromotionsSection:
+      type: object
+      properties:
+        byCampaign:
+          type: array
+          items: { $ref: "#/components/schemas/ReportPromotionCampaign" }
+        byDestination:
+          type: array
+          items: { $ref: "#/components/schemas/ReportPromotionDestination" }
+        byProduct:
+          type: array
+          items: { $ref: "#/components/schemas/ReportPromotionProduct" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReportPromotionRow" }
+        totalCount: { type: integer }
+      required: [byCampaign, byDestination, byProduct, items, totalCount]
+
+    ReportCustomerPerformance:
+      type: object
+      properties:
+        customerId: { type: string, format: uuid }
+        customerCode: { type: string }
+        customerName: { type: string }
+        category: { type: string }
+        status: { type: string }
+        invoiceCount: { type: integer }
+        salesTotal: { type: number }
+        receivedTotal: { type: number }
+        currentBalance: { type: number }
+        overdueBalance: { type: number }
+      required: [customerId, customerCode, customerName, category, status, invoiceCount, salesTotal, receivedTotal, currentBalance, overdueBalance]
+
+    ReportCustomersSection:
+      type: object
+      properties:
+        performance:
+          type: array
+          items: { $ref: "#/components/schemas/ReportCustomerPerformance" }
+        totalCount: { type: integer }
+      required: [performance, totalCount]
+
+    ReportAuditRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: ["string", "null"], format: uuid }
+      required: [id, createdAt, actor, action, entityType, entityId]
+
+    ReportAuditSection:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReportAuditRow" }
+        totalCount: { type: integer }
+        truncated: { type: boolean }
+      required: [items, totalCount, truncated]
