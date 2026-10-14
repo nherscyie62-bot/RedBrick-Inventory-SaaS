@@ -48,31 +48,31 @@ export async function requireAuth(
     return;
   }
 
-  const [profile] = await db
-    .insert(profilesTable)
-    .values({
+  // The first page issues several authenticated queries at once. Provisioning
+  // must tolerate concurrent requests for the same new Clerk identity.
+  const profileId = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(profilesTable).values({
       authProviderId: userId,
       name: "Workspace member",
       email: `${userId}@clerk.local`,
       role: "Tenant Admin",
       permissions: defaultPermissions,
-    })
-    .returning({ id: profilesTable.id });
+    }).onConflictDoNothing().returning({ id: profilesTable.id });
+    const [found] = created ? [created] : await tx.select({ id: profilesTable.id })
+      .from(profilesTable).where(eq(profilesTable.authProviderId, userId)).limit(1);
+    if (!found) return undefined;
+    await tx.insert(tenantMembershipsTable).values({
+      tenantId: REDBRICK_TENANT_ID, profileId: found.id,
+    }).onConflictDoNothing();
+    return found.id;
+  });
 
-  if (!profile) {
+  if (!profileId) {
     res.status(500).json({ error: "Could not provision workspace profile" });
     return;
   }
 
-  await db
-    .insert(tenantMembershipsTable)
-    .values({
-      tenantId: REDBRICK_TENANT_ID,
-      profileId: profile.id,
-    })
-    .onConflictDoNothing();
-
-  res.locals.profileId = profile.id;
+  res.locals.profileId = profileId;
   res.locals.tenantId = REDBRICK_TENANT_ID;
   next();
 }

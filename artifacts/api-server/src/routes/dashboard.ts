@@ -25,14 +25,12 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
 
   const [customers, products, warehouses, sales] = await Promise.all([
     db
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`count(*) filter (where ${customersTable.status} = 'active')::int`,
+        outstanding: sql<number>`coalesce(sum(greatest(${customersTable.outstandingBalance}, 0)), 0)::numeric`,
+      })
       .from(customersTable)
-      .where(
-        and(
-          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
-          eq(customersTable.status, "active"),
-        ),
-      ),
+      .where(eq(customersTable.tenantId, REDBRICK_TENANT_ID)),
     db
       .select({
         lowStock: sql<number>`count(*) filter (where ${productsTable.stockOnHand} <= ${productsTable.reorderLevel})::int`,
@@ -48,13 +46,13 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
         todaySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} = ${today}), 0)::numeric`,
         monthlySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} >= ${monthStartDate}), 0)::numeric`,
         outstanding: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid')), 0)::numeric`,
-        overdue: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid') and ${invoicesTable.dueDate} < ${today}), 0)::numeric`,
+        overdue: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid', 'overdue') and ${invoicesTable.dueDate} < ${today}), 0)::numeric`,
       })
       .from(invoicesTable)
       .where(
         and(
           eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
-          sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid')`,
+          sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid', 'overdue')`,
         ),
       ),
   ]);
@@ -64,7 +62,7 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
     GetDashboardSummaryResponse.parse({
       todaySales: Number(totals?.todaySales ?? 0),
       monthlySales: Number(totals?.monthlySales ?? 0),
-      outstandingReceivables: Number(totals?.outstanding ?? 0),
+      outstandingReceivables: Number(customers[0]?.outstanding ?? 0),
       overdueReceivables: Number(totals?.overdue ?? 0),
       inventoryValue: Number(warehouses[0]?.inventoryValue ?? 0),
       lowStockItems: Number(products[0]?.lowStock ?? 0),

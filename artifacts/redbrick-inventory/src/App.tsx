@@ -47,6 +47,7 @@ import {
   getGetInventorySummaryQueryKey,
   getGetDashboardActivityQueryKey,
   getGetDashboardSummaryQueryKey,
+  getGetInvoiceQueryKey,
   getGetTenantContextQueryKey,
   getGetTenantSettingsQueryKey,
   getHealthCheckQueryKey,
@@ -76,6 +77,8 @@ import {
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
+import { InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
+import { invoiceDraftTotal } from '@/finance/money';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -166,6 +169,8 @@ const navGroups = [
 
 const formatMoney = (value: number | null | undefined, currency = 'USD') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value ?? 0);
+const formatMoneyExact = (value: number | null | undefined, currency = 'GHS') =>
+  new Intl.NumberFormat('en-GH', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value ?? 0);
 
 const formatDate = (value: string | undefined) =>
   value
@@ -440,7 +445,7 @@ function DashboardPage() {
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const queryClient = useQueryClient();
-  const currency = tenant.data?.currency ?? 'USD';
+  const currency = tenant.data?.currency ?? 'GHS';
   const data = summary.data;
   const recentInvoices = activity.data?.filter((item) => item.type === 'invoice').slice(0, 4) ?? [];
   const paidInvoices = activity.data?.filter((item) => item.type === 'payment').length ?? 0;
@@ -581,6 +586,8 @@ function StatusPill({ status }: { status: string }) {
 
 function CustomersPage() {
   const customers = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const currency = tenant.data?.currency ?? 'GHS';
   const create = useCreateCustomer();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -588,7 +595,22 @@ function CustomersPage() {
   const [form, setForm] = useState({ code: '', name: '', category: '', phone: '', email: '' });
   const filtered = useMemo(() => (customers.data ?? []).filter((item) => `${item.code} ${item.name} ${item.category} ${item.email}`.toLowerCase().includes(search.toLowerCase())), [customers.data, search]);
   const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: form }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setOpen(false); setForm({ code: '', name: '', category: '', phone: '', email: '' }); } }); };
-  return <div className="rb-enter"><PageHeader eyebrow="Manage / customer book" title="Customers" description="Keep the people and businesses behind every order easy to find." action={<Button onClick={() => setOpen(true)} data-testid="button-create-customer"><Plus className="h-3.5 w-3.5" /> Add customer</Button>} />{customers.isError ? <QueryError /> : <TableFrame><div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Customer directory</div><div className="mt-1 text-[11px] text-muted-foreground">{customers.data?.length ?? 0} accounts in this workspace</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search customers..." /></div><table className="w-full min-w-[760px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Account</th><th className="px-4 py-3 font-medium">Category</th><th className="px-4 py-3 font-medium">Contact</th><th className="px-4 py-3 font-medium">Outstanding</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Added</th></tr></thead><tbody className="divide-y divide-border">{customers.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={6} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}{!customers.isLoading && filtered.map((customer) => <tr key={customer.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-customer-${customer.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{customer.code}</div><div className="mt-1 font-bold">{customer.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{customer.category || 'General'}</td><td className="px-4 py-3.5"><div>{customer.phone || '—'}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{customer.email || '—'}</div></td><td className="px-4 py-3.5 font-mono font-medium">{formatMoney(customer.outstandingBalance)}</td><td className="px-4 py-3.5"><StatusPill status={customer.status} /></td><td className="px-5 py-3.5 text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td></tr>)}{!customers.isLoading && filtered.length === 0 && <tr><td colSpan={6}><EmptyState icon={Users} title={search ? 'No matching customers' : 'Your customer book is empty'} description={search ? 'Try a different name, code, or category.' : 'Add the first account to begin your customer book.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add customer</Button> : undefined} /></td></tr>}</tbody></table></TableFrame>}{open && <Modal title="Add customer" description="Create a customer account for orders and receivables." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Account code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="CUS-1042" /><Field label="Customer name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Northline Market" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Retail" /><Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+1 555 000 0000" /></div><Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="orders@northline.co" />{create.isError && <QueryError message="Customer could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.code || !form.name} data-testid="button-save-customer">{create.isPending ? 'Saving…' : 'Save customer'}</Button></div></form></Modal>}</div>;
+  return (
+    <div className="rb-enter">
+      <PageHeader eyebrow="Manage / customer book" title="Customers" description="Keep the people and businesses behind every order easy to find." action={<Button onClick={() => setOpen(true)} data-testid="button-create-customer"><Plus className="h-3.5 w-3.5" /> Add customer</Button>} />
+      {customers.isError ? <QueryError /> : <TableFrame>
+        <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Customer directory</div><div className="mt-1 text-[11px] text-muted-foreground">{customers.data?.length ?? 0} accounts in this workspace</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search customers..." /></div>
+        <table className="w-full min-w-[860px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Account</th><th className="px-4 py-3 font-medium">Category</th><th className="px-4 py-3 font-medium">Contact</th><th className="px-4 py-3 font-medium">Outstanding</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Added</th><th className="px-4 py-3 text-right font-medium">Statement</th></tr></thead>
+          <tbody className="divide-y divide-border">
+            {customers.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
+            {!customers.isLoading && filtered.map((customer) => <tr key={customer.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-customer-${customer.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{customer.code}</div><div className="mt-1 font-bold">{customer.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{customer.category || 'General'}</td><td className="px-4 py-3.5"><div>{customer.phone || '—'}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{customer.email || '—'}</div></td><td className="px-4 py-3.5 font-mono font-medium">{formatMoneyExact(customer.outstandingBalance, currency)}</td><td className="px-4 py-3.5"><StatusPill status={customer.status} /></td><td className="px-5 py-3.5 text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td><td className="px-4 py-3.5 text-right"><Link href={`/payments?customerId=${encodeURIComponent(customer.id)}`} className="font-bold text-primary hover:underline" data-testid={`link-customer-statement-${customer.id}`}>Open statement</Link></td></tr>)}
+            {!customers.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={Users} title={search ? 'No matching customers' : 'Your customer book is empty'} description={search ? 'Try a different name, code, or category.' : 'Add the first account to begin your customer book.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add customer</Button> : undefined} /></td></tr>}
+          </tbody>
+        </table>
+      </TableFrame>}
+      {open && <Modal title="Add customer" description="Create a customer account for orders and receivables." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Account code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="CUS-1042" /><Field label="Customer name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Northline Market" /></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Retail" /><Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+233 20 000 0000" /></div><Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="orders@example.gh" />{create.isError && <QueryError message="Customer could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.code || !form.name} data-testid="button-save-customer">{create.isPending ? 'Saving…' : 'Save customer'}</Button></div></form></Modal>}
+    </div>
+  );
 }
 
 function ProductsPage() {
@@ -802,12 +824,13 @@ function InvoicesPage() {
   const create = useCreateInvoice();
   const post = usePostInvoice();
   const queryClient = useQueryClient();
-  const currency = tenant.data?.currency ?? 'USD';
+  const currency = tenant.data?.currency ?? 'GHS';
   const today = new Date().toISOString().slice(0, 10);
   const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
+  const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [postError, setPostError] = useState('');
   const [form, setForm] = useState({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
@@ -815,16 +838,17 @@ function InvoicesPage() {
     const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
   }), [invoices.data, search, statusFilter]);
-  const draftTotal = useMemo(() => form.lines.reduce((total, line) => total + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0), 0), [form.lines]);
+  const draftTotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
   const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
   const submitInvoice = (event: FormEvent) => {
     event.preventDefault();
     if (!form.customerId || !form.warehouseId || !form.issueDate || !form.dueDate || form.lines.length === 0 || form.lines.some((line) => !line.productId || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) return;
-    create.mutate({ data: { customerId: form.customerId, warehouseId: form.warehouseId, issueDate: form.issueDate, dueDate: form.dueDate, notes: form.notes, lines: form.lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })) } }, {
-      onSuccess: () => {
+      create.mutate({ data: { customerId: form.customerId, warehouseId: form.warehouseId, issueDate: form.issueDate, dueDate: form.dueDate, notes: form.notes, lines: form.lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })) } }, {
+      onSuccess: (created) => {
         void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
         setOpen(false);
         setSaved(true);
+        setViewInvoiceId(created.id);
         setForm({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
       },
     });
@@ -833,13 +857,16 @@ function InvoicesPage() {
     setPostError('');
     post.mutate({ invoiceId }, {
       onSuccess: () => {
+        setSaved(false);
         void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetInvoiceQueryKey(invoiceId) });
         void queryClient.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getListInventoryMovementsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+        void queryClient.invalidateQueries({ predicate: (entry) => entry.queryKey[0] === '/api/customer-statements' });
       },
       onError: () => setPostError('The invoice could not be posted. Confirm there is enough stock and try again.'),
     });
@@ -854,19 +881,20 @@ function InvoicesPage() {
       {postError && <div className="mb-4"><QueryError message={postError} /></div>}
       {hasError ? <QueryError message="Invoice workspace data is temporarily unavailable." /> : <TableFrame>
         <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-extrabold">Sales ledger</h2><p className="mt-1 text-[11px] text-muted-foreground">{filtered.length} of {invoices.data?.length ?? 0} invoices</p></div><div className="flex flex-col gap-2 sm:flex-row"><SearchBar value={search} onChange={setSearch} placeholder="Search invoice or customer..." /><SelectField label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'partially_paid', label: 'Partially paid' }, { value: 'paid', label: 'Paid' }, { value: 'overdue', label: 'Overdue' }, { value: 'cancelled', label: 'Cancelled' }]} testId="select-invoice-status" /></div></div>
-        <table className="w-full min-w-[920px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Invoice</th><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Dates</th><th className="px-4 py-3 font-medium">Total</th><th className="px-4 py-3 font-medium">Paid</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Action</th></tr></thead><tbody className="divide-y divide-border">
+        <table className="w-full min-w-[1040px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Invoice</th><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Dates</th><th className="px-4 py-3 font-medium">Total</th><th className="px-4 py-3 font-medium">Paid</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Actions</th></tr></thead><tbody className="divide-y divide-border">
           {invoices.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
-          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoney(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoney(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5 text-right">{invoice.status === 'draft' ? <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post invoice'}</Button> : <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Recorded</span>}</td></tr>)}
+          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoneyExact(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoneyExact(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5"><div className="flex justify-end gap-1"><Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => setViewInvoiceId(invoice.id)} data-testid={`button-view-invoice-${invoice.id}`}><FileText className="h-3 w-3" /> View / print</Button>{invoice.status === 'draft' && <Button variant="primary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post'}</Button>}</div></td></tr>)}
           {!invoices.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={ReceiptText} title={search || statusFilter !== 'all' ? 'No matching invoices' : 'No invoices yet'} description={search || statusFilter !== 'all' ? 'Try a different search or status filter.' : 'Create a draft to start your sales ledger.'} action={!search && statusFilter === 'all' ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button> : undefined} /></td></tr>}
         </tbody></table>
       </TableFrame>}
+      {viewInvoiceId && <InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} />}
       {open && <Modal title="New invoice draft" description="Build the invoice now; posting deducts stock and moves it into the issued ledger." onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
         <div className="rounded-xl border border-border">
           <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-2.5"><span className="font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Invoice lines</span><button type="button" onClick={() => setForm({ ...form, lines: [...form.lines, { productId: '', quantity: '1', unitPrice: '' }] })} className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline" data-testid="button-add-invoice-line"><Plus className="h-3 w-3" /> Add line</button></div>
           <div className="space-y-3 p-3">{form.lines.map((line, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}><SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && !line.unitPrice) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} /><Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} /><Field label={index === 0 ? 'Price' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} /><button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button></div>)}</div>
-          <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoney(draftTotal, currency)}</span></div>
+           <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoneyExact(draftTotal, currency)}</span></div>
         </div>
         <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
         {create.isError && <QueryError message="Draft could not be created. Check the line items and try again." />}
@@ -875,7 +903,6 @@ function InvoicesPage() {
     </div>
   );
 }
-function PaymentsPage() { return <WorkspacePage title="Payments" eyebrow="Operate / receivables" description="Keep cash collection visible without losing the customer context." icon={CreditCard} primary="Record payment" note="The receivables workspace will organize open balances, payment history, and overdue accounts for follow-up." />; }
 function ReturnsPage() { return <WorkspacePage title="Returns" eyebrow="Manage / reverse logistics" description="Bring returned goods back into the right stock and customer trail." icon={Undo2} primary="Log return" note="The returns workspace will keep approvals, stock disposition, and customer credits connected." />; }
 function WriteoffsPage() { return <WorkspacePage title="Write-offs" eyebrow="Manage / stock adjustments" description="Record damaged, expired, or missing goods with a clear audit trail." icon={ArrowDownLeft} primary="Record write-off" note="The write-offs workspace will make disposals reviewable and keep inventory valuation honest." />; }
 function PromotionsPage() { return <WorkspacePage title="Promotions" eyebrow="Manage / distribution" description="Coordinate promotional stock without losing sight of what leaves the warehouse." icon={Store} primary="New promotion" note="The promotions workspace will organize promotional distributions, destinations, and stock impact." />; }

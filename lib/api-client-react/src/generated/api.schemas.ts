@@ -336,3 +336,126 @@ export interface InvoiceInput {
   lines: InvoiceLineInput[];
 }
 
+export interface PaymentAllocationInput {
+  invoiceId: string;
+  /**
+     * @maximum 1000000000
+     * @exclusiveMinimum 0
+     */
+  amount: number;
+}
+
+export type PaymentInputMethod = typeof PaymentInputMethod[keyof typeof PaymentInputMethod];
+
+
+export const PaymentInputMethod = {
+  cash: 'cash',
+  bank_transfer: 'bank_transfer',
+  mobile_money: 'mobile_money',
+  cheque: 'cheque',
+  other: 'other',
+} as const;
+
+export interface PaymentInput {
+  customerId: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  paymentDate: string;
+  /**
+     * @maximum 1000000000
+     * @exclusiveMinimum 0
+     */
+  amount: number;
+  method: PaymentInputMethod;
+  reference: string;
+  notes: string;
+  idempotencyKey: string;
+  /** @maxItems 100 */
+  allocations: PaymentAllocationInput[];
+}
+
+export interface PaymentAllocation {
+  invoiceId: string;
+  invoiceNumber: string;
+  amount: number;
+}
+
+export type PaymentMethod = typeof PaymentMethod[keyof typeof PaymentMethod];
+
+
+export const PaymentMethod = {
+  cash: 'cash',
+  bank_transfer: 'bank_transfer',
+  mobile_money: 'mobile_money',
+  cheque: 'cheque',
+  other: 'other',
+} as const;
+
+export interface Payment {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  paymentDate: string;
+  amount: number;
+  method: PaymentMethod;
+  reference: string;
+  notes: string;
+  unallocatedAmount: number;
+  allocations: PaymentAllocation[];
+  createdAt: string;
+}
+
+export type StatementEntryType = typeof StatementEntryType[keyof typeof StatementEntryType];
+
+
+export const StatementEntryType = {
+  invoice: 'invoice',
+  payment: 'payment',
+} as const;
+
+export interface StatementEntry {
+  id: string;
+  type: StatementEntryType;
+  date: string;
+  reference: string;
+  description: string;
+  debit: number;
+  credit: number;
+  balance: number;
+}
+
+export interface CustomerStatement {
+  customerId: string;
+  customerName: string;
+  customerCode: string;
+  phone: string;
+  email: string;
+  currency: string;
+  /** @nullable */
+  fromDate: string | null;
+  /** @nullable */
+  toDate: string | null;
+  openingBalance: number;
+  totalDebits: number;
+  totalCredits: number;
+  closingBalance: number;
+  currentBalance: number;
+  entries: StatementEntry[];
+}
+
+export type ListPaymentsParams = {
+customerId?: string;
+};
+
+export type GetCustomerStatementParams = {
+customerId: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+fromDate?: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+toDate?: string;
+};
+

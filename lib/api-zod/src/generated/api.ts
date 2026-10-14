@@ -439,6 +439,158 @@ export const CreateInvoiceResponse = zod.object({
 
 
 /**
+ * @summary Get an invoice with its lines
+ */
+export const GetInvoiceParams = zod.object({
+  "invoiceId": zod.coerce.string().uuid()
+})
+
+export const GetInvoiceResponse = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List customer payment history
+ */
+export const ListPaymentsQueryParams = zod.object({
+  "customerId": zod.coerce.string().uuid().optional()
+})
+
+export const ListPaymentsResponseItem = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "paymentDate": zod.string(),
+  "amount": zod.number(),
+  "method": zod.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']),
+  "reference": zod.string(),
+  "notes": zod.string(),
+  "unallocatedAmount": zod.number(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string(),
+  "invoiceNumber": zod.string(),
+  "amount": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+export const ListPaymentsResponse = zod.array(ListPaymentsResponseItem)
+
+
+/**
+ * @summary Record and allocate a customer payment
+ */
+export const createPaymentBodyPaymentDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const createPaymentBodyAmountExclusiveMin = 0;
+export const createPaymentBodyAmountMax = 1000000000;
+
+export const createPaymentBodyAllocationsItemAmountExclusiveMin = 0;
+export const createPaymentBodyAllocationsItemAmountMax = 1000000000;
+
+export const createPaymentBodyAllocationsMax = 100;
+
+
+
+export const CreatePaymentBody = zod.object({
+  "customerId": zod.string().uuid(),
+  "paymentDate": zod.string().regex(createPaymentBodyPaymentDateRegExp),
+  "amount": zod.number().gt(createPaymentBodyAmountExclusiveMin).max(createPaymentBodyAmountMax),
+  "method": zod.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']),
+  "reference": zod.string(),
+  "notes": zod.string(),
+  "idempotencyKey": zod.string().uuid(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "amount": zod.number().gt(createPaymentBodyAllocationsItemAmountExclusiveMin).max(createPaymentBodyAllocationsItemAmountMax)
+})).max(createPaymentBodyAllocationsMax)
+})
+
+export const CreatePaymentResponse = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "paymentDate": zod.string(),
+  "amount": zod.number(),
+  "method": zod.enum(['cash', 'bank_transfer', 'mobile_money', 'cheque', 'other']),
+  "reference": zod.string(),
+  "notes": zod.string(),
+  "unallocatedAmount": zod.number(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string(),
+  "invoiceNumber": zod.string(),
+  "amount": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Generate a customer account statement
+ */
+export const getCustomerStatementQueryFromDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getCustomerStatementQueryToDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetCustomerStatementQueryParams = zod.object({
+  "customerId": zod.coerce.string().uuid(),
+  "fromDate": zod.coerce.string().regex(getCustomerStatementQueryFromDateRegExp).optional(),
+  "toDate": zod.coerce.string().regex(getCustomerStatementQueryToDateRegExp).optional()
+})
+
+export const GetCustomerStatementResponse = zod.object({
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "customerCode": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "currency": zod.string(),
+  "fromDate": zod.string().nullable(),
+  "toDate": zod.string().nullable(),
+  "openingBalance": zod.number(),
+  "totalDebits": zod.number(),
+  "totalCredits": zod.number(),
+  "closingBalance": zod.number(),
+  "currentBalance": zod.number(),
+  "entries": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['invoice', 'payment']),
+  "date": zod.string(),
+  "reference": zod.string(),
+  "description": zod.string(),
+  "debit": zod.number(),
+  "credit": zod.number(),
+  "balance": zod.number()
+}))
+})
+
+
+/**
  * @summary Post an invoice and deduct stock
  */
 export const PostInvoiceParams = zod.object({

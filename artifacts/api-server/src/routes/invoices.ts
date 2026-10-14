@@ -3,6 +3,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import {
   CreateInvoiceBody,
   CreateInvoiceResponse,
+  GetInvoiceParams,
+  GetInvoiceResponse,
   ListInvoicesResponse,
   PostInvoiceParams,
   PostInvoiceResponse,
@@ -21,18 +23,9 @@ import {
   inventoryMovementsTable,
 } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
-
-const asCalendarDate = (rawValue: unknown, parsedValue: Date) => {
-  if (typeof rawValue === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawValue)) {
-    const date = new Date(`${rawValue}T00:00:00.000Z`);
-    if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === rawValue) {
-      return rawValue;
-    }
-  }
-  return parsedValue.toISOString().slice(0, 10);
-};
 
 async function invoiceResponse(id: string) {
   const [invoice] = await db
@@ -83,7 +76,7 @@ async function invoiceResponse(id: string) {
 
   const today = new Date().toISOString().slice(0, 10);
   const status =
-    invoice.status === "issued" && invoice.dueDate < today
+    ["issued", "partially_paid"].includes(invoice.status) && invoice.dueDate < today
       ? "overdue"
       : invoice.status;
 
@@ -95,10 +88,17 @@ router.get("/invoices", async (_req, res): Promise<void> => {
     .select({ id: invoicesTable.id })
     .from(invoicesTable)
     .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID))
-    .orderBy(desc(invoicesTable.createdAt))
-    .limit(100);
+    .orderBy(desc(invoicesTable.createdAt));
   const invoices = await Promise.all(rows.map((row) => invoiceResponse(row.id)));
   res.json(ListInvoicesResponse.parse(invoices.filter(Boolean)));
+});
+
+router.get("/invoices/:invoiceId", async (req, res): Promise<void> => {
+  const parsed = GetInvoiceParams.safeParse(req.params);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const invoice = await invoiceResponse(parsed.data.invoiceId);
+  if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
+  res.json(GetInvoiceResponse.parse(invoice));
 });
 
 router.post("/invoices", async (req, res): Promise<void> => {
@@ -109,13 +109,18 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
 
   const input = parsed.data;
-  const issueDate = asCalendarDate(req.body.issueDate, input.issueDate);
-  const dueDate = asCalendarDate(req.body.dueDate, input.dueDate);
+  const issueDate: string = req.body.issueDate;
+  const dueDate: string = req.body.dueDate;
+  if (typeof issueDate !== "string" || typeof dueDate !== "string" ||
+      !validCalendarDate(issueDate) || !validCalendarDate(dueDate)) {
+    res.status(400).json({ error: "Invoice dates must be valid calendar dates (YYYY-MM-DD)" });
+    return;
+  }
   if (dueDate < issueDate) {
     res.status(400).json({ error: "Due date cannot be before the issue date" });
     return;
   }
-  const [customer, warehouse, settings] = await Promise.all([
+  const [customer, warehouse] = await Promise.all([
     db
       .select()
       .from(customersTable)
@@ -135,11 +140,6 @@ router.post("/invoices", async (req, res): Promise<void> => {
           eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
         ),
       )
-      .limit(1),
-    db
-      .select()
-      .from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
       .limit(1),
   ]);
 
@@ -167,20 +167,24 @@ router.post("/invoices", async (req, res): Promise<void> => {
     return;
   }
 
-  const lines = input.lines.map((line, index) => ({
-    ...line,
-    description: products[index][0]!.name,
-    lineTotal: Number(line.quantity) * Number(line.unitPrice),
-  }));
-  const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
-  const count = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(invoicesTable)
-    .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID));
-  const prefix = settings[0]?.invoicePrefix ?? "RBS";
-  const number = `${prefix}-${String(Number(count[0]?.count ?? 0) + 1).padStart(5, "0")}`;
+  let lines: { productId: string; quantity: number; unitPrice: number; description: string; lineTotal: number }[];
+  let subtotal: number;
+  try {
+    lines = input.lines.map((line, index) => ({
+      ...line, description: products[index][0]!.name,
+      lineTotal: unitsNumber(invoiceLineAmount(line.quantity, line.unitPrice)),
+    }));
+    subtotal = unitsNumber(lines.reduce((sum, line) => sum + toUnits(line.lineTotal), 0n));
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message }); return;
+  }
 
   const [invoice] = await db.transaction(async (tx) => {
+    const [settings] = await tx.select().from(tenantSettingsTable)
+      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID)).limit(1).for("update");
+    const [count] = await tx.select({ count: sql<number>`count(*)::int` }).from(invoicesTable)
+      .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID));
+    const number = `${settings?.invoicePrefix ?? "RBS"}-${String(count.count + 1).padStart(5, "0")}`;
     const [created] = await tx
       .insert(invoicesTable)
       .values({
@@ -267,11 +271,11 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       )
       .limit(1);
 
-    const requiredByProduct = new Map<string, number>();
+    const requiredByProduct = new Map<string, bigint>();
     for (const line of lines) {
       requiredByProduct.set(
         line.productId,
-        (requiredByProduct.get(line.productId) ?? 0) + Number(line.quantity),
+        (requiredByProduct.get(line.productId) ?? 0n) + toUnits(line.quantity),
       );
     }
 
@@ -279,7 +283,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       string,
       { product: (typeof productsTable)["$inferSelect"]; averageCost: number }
     >();
-    for (const [productId, requiredQuantity] of requiredByProduct) {
+    for (const [productId, requiredQuantity] of [...requiredByProduct].sort(([a], [b]) => a.localeCompare(b))) {
       const [product] = await tx
         .select()
         .from(productsTable)
@@ -306,7 +310,8 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       if (
         !product ||
         (!settings[0]?.negativeInventoryEnabled &&
-          Number(balance?.quantity ?? 0) < requiredQuantity)
+          (toUnits(balance?.quantity ?? 0) < requiredQuantity ||
+           toUnits(product.stockOnHand) < requiredQuantity))
       ) {
         return {
           error: `Insufficient stock at ${warehouse?.name ?? "the selected warehouse"} for ${product?.name ?? "a product"}`,
@@ -321,7 +326,8 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
 
     // All stock requirements are checked while the affected product rows are
     // locked, before any balance, invoice, or receivable changes are written.
-    for (const [productId, requiredQuantity] of requiredByProduct) {
+    for (const [productId, requiredUnits] of requiredByProduct) {
+      const requiredQuantity = unitsDecimal(requiredUnits);
       const stock = lockedProducts.get(productId);
       await tx
         .update(productsTable)
@@ -359,16 +365,16 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
           tenantId: REDBRICK_TENANT_ID,
           productId,
           warehouseId: invoice.warehouseId,
-          quantity: -requiredQuantity,
+          quantity: unitsNumber(-requiredUnits),
           averageCost: 0,
         });
       }
-      const valueReduction = requiredQuantity * (stock?.averageCost ?? 0);
-      if (valueReduction > 0) {
+      const valueReduction = lineAmount(unitsNumber(requiredUnits), stock?.averageCost ?? 0);
+      if (valueReduction > 0n) {
         await tx
           .update(warehousesTable)
           .set({
-            stockValue: sql`${warehousesTable.stockValue} - ${valueReduction}`,
+            stockValue: sql`${warehousesTable.stockValue} - ${unitsDecimal(valueReduction)}`,
             updatedAt: new Date(),
           })
           .where(

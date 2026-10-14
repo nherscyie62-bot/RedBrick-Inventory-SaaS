@@ -424,7 +424,7 @@ textarea {
 
 @keyframes rb-enter {
   from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 
 .rb-shimmer {
@@ -436,4 +436,70 @@ textarea {
 @keyframes rb-shimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+#finance-print-root {
+  display: none;
+}
+
+@media print {
+  body:has(#finance-print-root) > :not(#finance-print-root) {
+    display: none !important;
+  }
+
+  #finance-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    color: #202832 !important;
+    background: #fff !important;
+  }
+
+  html, body {
+    background: #fff !important;
+    min-width: 0 !important;
+    color: #202832 !important;
+  }
+
+  #finance-print-root * {
+    visibility: visible !important;
+  }
+
+  #finance-print-root {
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    color: #202832 !important;
+    background: #fff !important;
+  }
+
+  #finance-print-root table {
+    width: 100%;
+    min-width: 0 !important;
+    page-break-inside: auto;
+  }
+
+  #finance-print-root .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  #finance-print-root thead {
+    display: table-header-group;
+  }
+
+  #finance-print-root tfoot {
+    display: table-footer-group;
+  }
+
+  #finance-print-root tr,
+  #finance-print-root img {
+    page-break-inside: avoid;
+  }
 }
