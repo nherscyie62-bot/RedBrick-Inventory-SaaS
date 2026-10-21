@@ -849,6 +849,17 @@ function ProductsPage() {
         description="A single source of truth for what you sell, where it sits, and when to replenish."
         action={<Button onClick={openNewProduct} data-testid="button-create-product"><Plus className="h-3.5 w-3.5" /> Add product</Button>}
       />
+      <details className="group mb-4 rounded-xl border border-border bg-card px-4 py-3">
+        <summary className="cursor-pointer list-none text-[11px] font-bold text-muted-foreground marker:hidden">
+          What do these product numbers mean? <span className="ml-1 text-primary group-open:hidden">Show</span><span className="ml-1 hidden text-primary group-open:inline">Hide</span>
+        </summary>
+        <div className="mt-3 grid gap-3 border-t border-border pt-3 text-[11px] sm:grid-cols-2 xl:grid-cols-4">
+          <div><div className="font-bold text-foreground">Counted as</div><p className="mt-1 leading-4 text-muted-foreground">How you measure or sell an item, like a bag, piece, or kilogram.</p></div>
+          <div><div className="font-bold text-foreground">Price per unit</div><p className="mt-1 leading-4 text-muted-foreground">What you charge for one bag, piece, or other unit, in Ghana cedis.</p></div>
+          <div><div className="font-bold text-foreground">In stock</div><p className="mt-1 leading-4 text-muted-foreground">How many units you currently have available.</p></div>
+          <div><div className="font-bold text-foreground">Low-stock alert</div><p className="mt-1 leading-4 text-muted-foreground">The quantity that triggers a low-stock warning when stock reaches or falls below it.</p></div>
+        </div>
+      </details>
       {feedback && (
         <div role="status" aria-live="polite" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3" data-testid="status-product-saved">
           <div>
@@ -872,10 +883,10 @@ function ProductsPage() {
               <tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">
                 <th className="px-5 py-3 font-medium">Product</th>
                 <th className="px-4 py-3 font-medium">Category</th>
-                <th className="px-4 py-3 font-medium">Unit</th>
-                <th className="px-4 py-3 font-medium">Selling price</th>
-                <th className="px-4 py-3 font-medium">On hand</th>
-                <th className="px-4 py-3 font-medium">Reorder at</th>
+                <th className="px-4 py-3 font-medium" title="How you count or sell this product">Counted as</th>
+                <th className="px-4 py-3 font-medium" title="Selling price for one unit">Price / unit</th>
+                <th className="px-4 py-3 font-medium" title="Current quantity in stock">In stock</th>
+                <th className="px-4 py-3 font-medium" title="Low-stock warning threshold">Low-stock alert</th>
                 <th className="px-5 py-3 font-medium">Status</th>
                 <th className="px-5 py-3 text-right font-medium">Actions</th>
               </tr>
@@ -887,9 +898,9 @@ function ProductsPage() {
                   <td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{product.sku}</div><div className="mt-1 font-bold">{product.name}</div></td>
                   <td className="px-4 py-3.5 text-muted-foreground">{product.category || 'General'}</td>
                   <td className="px-4 py-3.5 text-muted-foreground">{product.unit}</td>
-                  <td className="px-4 py-3.5 font-mono font-medium">{formatMoney(product.sellingPrice)}</td>
-                  <td className={`px-4 py-3.5 font-mono font-medium ${product.stockOnHand <= product.reorderLevel ? 'text-[#b87826]' : ''}`}>{product.stockOnHand}</td>
-                  <td className="px-4 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td>
+                  <td className="px-4 py-3.5"><div className="font-mono font-medium">{formatMoney(product.sellingPrice)}</div><div className="mt-0.5 text-[10px] text-muted-foreground">per {product.unit}</div></td>
+                  <td className={`px-4 py-3.5 font-mono font-medium ${product.stockOnHand <= product.reorderLevel ? 'text-[#b87826]' : ''}`}>{product.stockOnHand} <span className="font-sans text-[10px] text-muted-foreground">{product.unit}</span></td>
+                  <td className="px-4 py-3.5 font-mono text-muted-foreground">{product.reorderLevel} <span className="font-sans text-[10px]">{product.unit}</span></td>
                   <td className="px-5 py-3.5"><StatusPill status={product.status} /></td>
                   <td className="px-5 py-3.5"><div className="flex justify-end gap-1 whitespace-nowrap">
                     <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openEditProduct(product)} data-testid={`button-edit-product-${product.id}`}><Pencil className="h-3 w-3" /> Edit</Button>
@@ -933,7 +944,10 @@ function ProductsPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" />
-                <Field label="Unit" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="unit, bag, pallet…" />
+                <div>
+                  <Field label="Counted as" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="bag, piece, kg…" />
+                  <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Choose the unit you sell and count in, such as a bag or piece.</p>
+                </div>
               </div>
             </section>
             <section aria-labelledby="product-pricing-heading" className="space-y-3 border-t border-border pt-4">
@@ -943,16 +957,16 @@ function ProductsPage() {
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block space-y-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Selling price <span className="text-primary">(GHS)</span></span>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Price per {form.unit.trim() || 'unit'} <span className="text-primary">(GHS)</span></span>
                   <div className="flex h-10 overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10">
                     <span className="flex items-center border-r border-input bg-muted/40 px-3 font-mono text-[11px] font-bold text-primary">GHS</span>
-                    <input type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="0.00" aria-label="Selling price in Ghana cedis" className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/60" />
+                    <input type="number" min="0" step="0.01" required value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="0.00" aria-label={`Price per ${form.unit.trim() || 'unit'} in Ghana cedis`} className="h-full min-w-0 flex-1 bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/60" />
                   </div>
-                  <p className="text-[10px] leading-4 text-muted-foreground">Price per {form.unit.trim() || 'unit'}.</p>
+                  <p className="text-[10px] leading-4 text-muted-foreground">Amount you charge for one {form.unit.trim() || 'unit'}.</p>
                 </label>
                 <div>
-                  <Field label="Reorder level" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" />
-                  <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Alert when stock reaches this quantity.</p>
+                  <Field label="Low-stock alert at" type="number" min="0" required value={form.reorderLevel} onChange={(event) => setForm({ ...form, reorderLevel: event.target.value })} placeholder="40" />
+                  <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Show a warning when you have this many {form.unit.trim() || 'units'} or fewer.</p>
                 </div>
               </div>
             </section>
