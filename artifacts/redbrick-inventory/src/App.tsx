@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk } from '@clerk/react';
+import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk, useUser } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import {
@@ -444,10 +444,26 @@ function DashboardPage() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const { user: clerkUser } = useUser();
   const queryClient = useQueryClient();
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const currency = tenant.data?.currency ?? 'GHS';
   const data = summary.data;
+  const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
+  const profileName = tenant.data?.currentUser?.name.trim();
+  const profileFirstName = profileName && profileName.toLowerCase() !== 'workspace member'
+    ? profileName.split(/\s+/)[0]
+    : '';
+  const firstName = clerkUser?.firstName?.trim()
+    || clerkUser?.fullName?.trim().split(/\s+/)[0]
+    || profileFirstName;
   const recentInvoices = activity.data?.filter((item) => item.type === 'invoice').slice(0, 4) ?? [];
+  useEffect(() => {
+    const syncLocalHour = () => setCurrentHour(new Date().getHours());
+    syncLocalHour();
+    const interval = window.setInterval(syncLocalHour, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
   const chartBars = useMemo(() => {
     const now = new Date();
     const days = Array.from({ length: 7 }, (_, index) => {
@@ -477,7 +493,7 @@ function DashboardPage() {
           <div className="mt-1 grid h-9 w-9 place-items-center rounded-full bg-primary/10 text-primary"><CircleDollarSign className="h-5 w-5" /></div>
           <div>
             <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground">Workspace / Overview</div>
-            <h1 className="mt-1 text-[23px] font-extrabold tracking-[-0.06em] sm:text-[27px]">Good morning{tenant.data?.currentUser?.name ? `, ${tenant.data.currentUser.name.split(' ')[0]}` : ''}!</h1>
+            <h1 className="mt-1 text-[23px] font-extrabold tracking-[-0.06em] sm:text-[27px]" data-testid="dashboard-greeting">{greeting}{firstName ? `, ${firstName}` : ''}!</h1>
             <p className="mt-1 text-[11px] text-muted-foreground">Here’s what’s happening with your business today.</p>
           </div>
         </div>
