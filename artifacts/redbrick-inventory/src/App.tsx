@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -29,6 +29,7 @@ import {
   LifeBuoy,
   Menu,
   Package,
+  Pencil,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -61,8 +62,10 @@ import {
   useCreateProduct,
   useCreateWarehouse,
   useCreateInvoice,
+  useUpdateInvoiceDraft,
   useGetDashboardActivity,
   useGetDashboardSummary,
+  useGetInvoice,
   useGetTenantContext,
   useGetTenantSettings,
   useHealthCheck,
@@ -956,42 +959,113 @@ function InvoicesPage() {
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const create = useCreateInvoice();
+  const update = useUpdateInvoiceDraft();
   const post = usePostInvoice();
   const queryClient = useQueryClient();
   const currency = tenant.data?.currency ?? 'GHS';
   const today = new Date().toISOString().slice(0, 10);
   const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  const emptyForm = () => ({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [savedMessage, setSavedMessage] = useState('');
   const [postError, setPostError] = useState('');
-  const [form, setForm] = useState({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
+  const [formError, setFormError] = useState('');
+  const [form, setForm] = useState(emptyForm);
   const filtered = useMemo(() => (invoices.data ?? []).filter((invoice) => {
     const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
   }), [invoices.data, search, statusFilter]);
   const draftTotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
   const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
+  const closeInvoice = () => {
+    setOpen(false);
+    setEditingInvoiceId(null);
+    setForm(emptyForm());
+    setFormError('');
+    create.reset();
+    update.reset();
+  };
+  const openNewInvoice = () => {
+    create.reset();
+    update.reset();
+    setEditingInvoiceId(null);
+    setForm(emptyForm());
+    setFormError('');
+    setSavedMessage('');
+    setPostError('');
+    setOpen(true);
+  };
+  const openDraftForEdit = (invoice: NonNullable<typeof invoices.data>[number]) => {
+    if (invoice.status !== 'draft') return;
+    create.reset();
+    update.reset();
+    setEditingInvoiceId(invoice.id);
+    setForm({
+      customerId: invoice.customerId,
+      warehouseId: invoice.warehouseId,
+      issueDate: invoice.issueDate.slice(0, 10),
+      dueDate: invoice.dueDate.slice(0, 10),
+      notes: invoice.notes,
+      lines: invoice.lines.map((line) => ({
+        productId: line.productId,
+        quantity: String(line.quantity),
+        unitPrice: String(line.unitPrice),
+      })),
+    });
+    setFormError('');
+    setSavedMessage('');
+    setPostError('');
+    setOpen(true);
+  };
+  const completeSave = (invoiceId: string, message: string) => {
+    void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetInvoiceQueryKey(invoiceId) });
+    closeInvoice();
+    setSavedMessage(message);
+    setViewInvoiceId(invoiceId);
+  };
   const submitInvoice = (event: FormEvent) => {
     event.preventDefault();
-    if (!form.customerId || !form.warehouseId || !form.issueDate || !form.dueDate || form.lines.length === 0 || form.lines.some((line) => !line.productId || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) return;
-      create.mutate({ data: { customerId: form.customerId, warehouseId: form.warehouseId, issueDate: form.issueDate, dueDate: form.dueDate, notes: form.notes, lines: form.lines.map((line) => ({ productId: line.productId, quantity: Number(line.quantity), unitPrice: Number(line.unitPrice) })) } }, {
-      onSuccess: (created) => {
-        void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
-        setOpen(false);
-        setSaved(true);
-        setViewInvoiceId(created.id);
-        setForm({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
-      },
+    setFormError('');
+    if (!form.customerId || !form.warehouseId || !form.issueDate || !form.dueDate || form.lines.length === 0 || form.lines.some((line) => !line.productId || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) {
+      setFormError('Complete each required field and add at least one valid line item.');
+      return;
+    }
+    if (form.dueDate < form.issueDate) {
+      setFormError('The due date cannot be before the issue date.');
+      return;
+    }
+    const data = {
+      customerId: form.customerId,
+      warehouseId: form.warehouseId,
+      issueDate: form.issueDate,
+      dueDate: form.dueDate,
+      notes: form.notes,
+      lines: form.lines.map((line) => ({
+        productId: line.productId,
+        quantity: Number(line.quantity),
+        unitPrice: Number(line.unitPrice),
+      })),
+    };
+    if (editingInvoiceId) {
+      update.mutate({ invoiceId: editingInvoiceId, data }, {
+        onSuccess: (updated) => completeSave(updated.id, 'Draft updated. Review the details before posting.'),
+      });
+      return;
+    }
+    create.mutate({ data }, {
+      onSuccess: (created) => completeSave(created.id, 'Draft saved. Review the details before posting.'),
     });
   };
   const postDraft = (invoiceId: string) => {
     setPostError('');
     post.mutate({ invoiceId }, {
       onSuccess: () => {
-        setSaved(false);
+        setSavedMessage('');
         void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetInvoiceQueryKey(invoiceId) });
         void queryClient.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
@@ -1005,24 +1079,23 @@ function InvoicesPage() {
       onError: () => setPostError('The invoice could not be posted. Confirm there is enough stock and try again.'),
     });
   };
-  const closeInvoice = () => { setOpen(false); setForm({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] }); };
   const hasError = invoices.isError || customers.isError || warehouses.isError || products.isError;
 
   return (
     <div className="rb-enter">
-      <PageHeader eyebrow="Operate / sales ledger" title="Invoices" description="Create, review, and follow every invoice from issue to settlement." action={<Button onClick={() => { setSaved(false); setOpen(true); }} data-testid="button-new-invoice"><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button>} />
-      {saved && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-invoice-saved"><CheckCircle2 className="h-4 w-4" /> Draft saved. Review the details before posting.</div>}
+      <PageHeader eyebrow="Operate / sales ledger" title="Invoices" description="Create, review, and follow every invoice from issue to settlement. Drafts can be edited until posting; posted invoices are locked to protect stock and account history." action={<Button onClick={openNewInvoice} data-testid="button-new-invoice"><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button>} />
+      {savedMessage && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-invoice-saved"><CheckCircle2 className="h-4 w-4" /> {savedMessage}</div>}
       {postError && <div className="mb-4"><QueryError message={postError} /></div>}
       {hasError ? <QueryError message="Invoice workspace data is temporarily unavailable." /> : <TableFrame>
         <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-extrabold">Sales ledger</h2><p className="mt-1 text-[11px] text-muted-foreground">{filtered.length} of {invoices.data?.length ?? 0} invoices</p></div><div className="flex flex-col gap-2 sm:flex-row"><SearchBar value={search} onChange={setSearch} placeholder="Search invoice or customer..." /><SelectField label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'partially_paid', label: 'Partially paid' }, { value: 'paid', label: 'Paid' }, { value: 'overdue', label: 'Overdue' }, { value: 'cancelled', label: 'Cancelled' }]} testId="select-invoice-status" /></div></div>
         <table className="w-full min-w-[1040px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Invoice</th><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Dates</th><th className="px-4 py-3 font-medium">Total</th><th className="px-4 py-3 font-medium">Paid</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Actions</th></tr></thead><tbody className="divide-y divide-border">
           {invoices.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
-          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoneyExact(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoneyExact(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5"><div className="flex justify-end gap-1"><Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => setViewInvoiceId(invoice.id)} data-testid={`button-view-invoice-${invoice.id}`}><FileText className="h-3 w-3" /> View / print</Button>{invoice.status === 'draft' && <Button variant="primary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post'}</Button>}</div></td></tr>)}
+          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoneyExact(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoneyExact(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5"><div className="flex justify-end gap-1">{invoice.status === 'draft' && <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openDraftForEdit(invoice)} data-testid={`button-edit-invoice-${invoice.id}`}><Pencil className="h-3 w-3" /> Edit draft</Button>}<Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => setViewInvoiceId(invoice.id)} data-testid={`button-view-invoice-${invoice.id}`}><FileText className="h-3 w-3" /> View / print</Button>{invoice.status === 'draft' && <Button variant="primary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post'}</Button>}</div></td></tr>)}
           {!invoices.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={ReceiptText} title={search || statusFilter !== 'all' ? 'No matching invoices' : 'No invoices yet'} description={search || statusFilter !== 'all' ? 'Try a different search or status filter.' : 'Create a draft to start your sales ledger.'} action={!search && statusFilter === 'all' ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button> : undefined} /></td></tr>}
         </tbody></table>
       </TableFrame>}
       {viewInvoiceId && <InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} />}
-      {open && <Modal title="New invoice draft" description="Build the invoice now; posting deducts stock and moves it into the issued ledger." onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
+      {open && <Modal title={editingInvoiceId ? 'Edit invoice draft' : 'New invoice draft'} description={editingInvoiceId ? 'Update the draft details before posting. Stock is not affected until the invoice is posted.' : 'Build the invoice now; posting deducts stock and moves it into the issued ledger.'} onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
         <div className="rounded-xl border border-border">
@@ -1030,7 +1103,7 @@ function InvoicesPage() {
           <div className="space-y-3 p-3">
             {form.lines.map((line, index) => (
               <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}>
-                <SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && !line.unitPrice) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} />
+                <SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && value !== line.productId) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} />
                 <Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} />
                 <Field label={index === 0 ? 'Price (GHS)' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} />
                 <button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button>
@@ -1040,8 +1113,10 @@ function InvoicesPage() {
            <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoneyExact(draftTotal, currency)}</span></div>
         </div>
         <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
+        {formError && <QueryError message={formError} />}
         {create.isError && <QueryError message="Draft could not be created. Check the line items and try again." />}
-        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={closeInvoice} data-testid="button-cancel-invoice">Cancel</Button><Button type="submit" disabled={create.isPending || draftTotal <= 0} data-testid="button-save-invoice">{create.isPending ? 'Saving…' : 'Save draft'}</Button></div>
+        {update.isError && <QueryError message="Draft could not be updated. It may have been posted; refresh the invoice list and try again." />}
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={closeInvoice} data-testid="button-cancel-invoice">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending || draftTotal <= 0} data-testid="button-save-invoice">{create.isPending || update.isPending ? 'Saving…' : editingInvoiceId ? 'Save changes' : 'Save draft'}</Button></div>
       </form></Modal>}
     </div>
   );

@@ -1699,6 +1699,95 @@ export function useGetInvoice<TData = Awaited<ReturnType<typeof getInvoice>>, TE
 
 
 
+export const getUpdateInvoiceDraftUrl = (invoiceId: string,) => {
+
+
+
+
+  return `/api/invoices/${invoiceId}`
+}
+
+/**
+ * @summary Update a draft invoice
+ */
+export const updateInvoiceDraft = async (invoiceId: string,
+    invoiceInput: InvoiceInput, options?: Parameters<typeof customFetch>[1]): Promise<Invoice> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Invoice>(getUpdateInvoiceDraftUrl(invoiceId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(invoiceInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateInvoiceDraftMutationKey = () => ['updateInvoiceDraft'] as const;
+
+export const getUpdateInvoiceDraftMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInvoiceDraft>>, TError,UpdateInvoiceDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateInvoiceDraft>>, TError,UpdateInvoiceDraftMutationVariables, TContext> => {
+
+const mutationKey = getUpdateInvoiceDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateInvoiceDraft>>, UpdateInvoiceDraftMutationVariables> = (props) => {
+          const {invoiceId,data} = props ?? {};
+
+          return  updateInvoiceDraft(invoiceId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateInvoiceDraftMutationResult = NonNullable<Awaited<ReturnType<typeof updateInvoiceDraft>>>
+    export type UpdateInvoiceDraftMutationBody = BodyType<InvoiceInput>
+    export type UpdateInvoiceDraftMutationError = ErrorType<void>
+    export type UpdateInvoiceDraftMutationVariables = {invoiceId: string;data: BodyType<InvoiceInput>}
+
+    /**
+ * @summary Update a draft invoice
+ */
+export const useUpdateInvoiceDraft = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInvoiceDraft>>, TError,UpdateInvoiceDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateInvoiceDraft>>,
+        TError,
+        UpdateInvoiceDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateInvoiceDraftMutationOptions(options));
+    }
+
 export const getListPaymentsUrl = (params?: ListPaymentsParams,) => {
   const normalizedParams = new URLSearchParams();
 

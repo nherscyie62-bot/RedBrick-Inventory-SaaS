@@ -8,6 +8,9 @@ import {
   ListInvoicesResponse,
   PostInvoiceParams,
   PostInvoiceResponse,
+  UpdateInvoiceDraftBody,
+  UpdateInvoiceDraftParams,
+  UpdateInvoiceDraftResponse,
 } from "@workspace/api-zod";
 import {
   activityItemsTable,
@@ -102,6 +105,198 @@ router.get("/invoices/:invoiceId", async (req, res): Promise<void> => {
   const invoice = await invoiceResponse(parsed.data.invoiceId);
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
   res.json(GetInvoiceResponse.parse(invoice));
+});
+
+router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
+  const parsedParams = UpdateInvoiceDraftParams.safeParse(req.params);
+  if (!parsedParams.success) {
+    res.status(400).json({ error: parsedParams.error.message });
+    return;
+  }
+  const parsedBody = UpdateInvoiceDraftBody.safeParse(req.body);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.message });
+    return;
+  }
+
+  const input = parsedBody.data;
+  const issueDate = req.body.issueDate;
+  const dueDate = req.body.dueDate;
+  if (
+    typeof issueDate !== "string" ||
+    typeof dueDate !== "string" ||
+    !validCalendarDate(issueDate) ||
+    !validCalendarDate(dueDate)
+  ) {
+    res.status(400).json({ error: "Invoice dates must be valid calendar dates (YYYY-MM-DD)" });
+    return;
+  }
+  if (dueDate < issueDate) {
+    res.status(400).json({ error: "Due date cannot be before the issue date" });
+    return;
+  }
+
+  const [customer, warehouse] = await Promise.all([
+    db
+      .select()
+      .from(customersTable)
+      .where(
+        and(
+          eq(customersTable.id, input.customerId),
+          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1),
+    db
+      .select()
+      .from(warehousesTable)
+      .where(
+        and(
+          eq(warehousesTable.id, input.warehouseId),
+          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1),
+  ]);
+  if (!customer[0] || !warehouse[0]) {
+    res.status(404).json({ error: "Customer or warehouse not found" });
+    return;
+  }
+
+  const products = await Promise.all(
+    input.lines.map((line) =>
+      db
+        .select()
+        .from(productsTable)
+        .where(
+          and(
+            eq(productsTable.id, line.productId),
+            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          ),
+        )
+        .limit(1),
+    ),
+  );
+  if (products.some((product) => !product[0])) {
+    res.status(404).json({ error: "One or more products were not found" });
+    return;
+  }
+
+  let lines: { productId: string; quantity: number; unitPrice: number; description: string; lineTotal: number }[];
+  let subtotal: number;
+  try {
+    lines = input.lines.map((line, index) => ({
+      ...line,
+      description: products[index][0]!.name,
+      lineTotal: unitsNumber(invoiceLineAmount(line.quantity, line.unitPrice)),
+    }));
+    subtotal = unitsNumber(lines.reduce((sum, line) => sum + toUnits(line.lineTotal), 0n));
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+    return;
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [invoice] = await tx
+      .select()
+      .from(invoicesTable)
+      .where(
+        and(
+          eq(invoicesTable.id, parsedParams.data.invoiceId),
+          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!invoice) return { error: "Invoice not found", status: 404 as const };
+    if (invoice.status !== "draft") {
+      return { error: "Only draft invoices can be edited. Posted invoices are locked.", status: 409 as const };
+    }
+
+    const totalUnits = toUnits(subtotal) - toUnits(invoice.discountAmount) + toUnits(invoice.taxAmount);
+    if (totalUnits < 0n) {
+      return { error: "Invoice discount cannot exceed the updated subtotal", status: 400 as const };
+    }
+    const total = unitsNumber(totalUnits);
+    const previousLines = await tx
+      .select({
+        productId: invoiceLinesTable.productId,
+        quantity: invoiceLinesTable.quantity,
+        unitPrice: invoiceLinesTable.unitPrice,
+        lineTotal: invoiceLinesTable.lineTotal,
+      })
+      .from(invoiceLinesTable)
+      .where(eq(invoiceLinesTable.invoiceId, invoice.id));
+
+    await tx
+      .update(invoicesTable)
+      .set({
+        customerId: input.customerId,
+        warehouseId: input.warehouseId,
+        issueDate,
+        dueDate,
+        subtotal,
+        total,
+        notes: input.notes,
+        updatedAt: new Date(),
+      })
+      .where(eq(invoicesTable.id, invoice.id));
+    await tx.delete(invoiceLinesTable).where(eq(invoiceLinesTable.invoiceId, invoice.id));
+    await tx.insert(invoiceLinesTable).values(
+      lines.map((line) => ({
+        invoiceId: invoice.id,
+        productId: line.productId,
+        description: line.description,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        lineTotal: line.lineTotal,
+      })),
+    );
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "invoice.draft.updated",
+      entityType: "invoice",
+      entityId: invoice.id,
+      beforeValue: {
+        customerId: invoice.customerId,
+        warehouseId: invoice.warehouseId,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        subtotal: invoice.subtotal,
+        total: invoice.total,
+        notes: invoice.notes,
+        lines: previousLines,
+      },
+      afterValue: {
+        customerId: input.customerId,
+        warehouseId: input.warehouseId,
+        issueDate,
+        dueDate,
+        subtotal,
+        total,
+        notes: input.notes,
+        lines: lines.map(({ productId, quantity, unitPrice, lineTotal }) => ({
+          productId,
+          quantity,
+          unitPrice,
+          lineTotal,
+        })),
+      },
+    });
+    return { id: invoice.id };
+  });
+
+  if ("error" in result) {
+    res.status(result.status ?? 500).json({ error: result.error });
+    return;
+  }
+  const response = await invoiceResponse(result.id);
+  if (!response) {
+    res.status(404).json({ error: "Invoice not found" });
+    return;
+  }
+  res.json(UpdateInvoiceDraftResponse.parse(response));
 });
 
 router.post("/invoices", async (req, res): Promise<void> => {

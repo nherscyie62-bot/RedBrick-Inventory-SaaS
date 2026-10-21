@@ -336,6 +336,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Invoice"
+    patch:
+      operationId: updateInvoiceDraft
+      tags: [invoices]
+      summary: Update a draft invoice
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceInput"
+      responses:
+        "200":
+          description: Updated invoice draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        "400":
+          description: Invalid invoice fields or dates
+        "404":
+          description: Invoice, customer, warehouse, or product not found
+        "409":
+          description: Only draft invoices can be edited
 
   /payments:
     get:

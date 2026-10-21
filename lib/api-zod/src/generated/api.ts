@@ -734,6 +734,64 @@ export const GetInvoiceResponse = zod.object({
 
 
 /**
+ * @summary Update a draft invoice
+ */
+export const UpdateInvoiceDraftParams = zod.object({
+  "invoiceId": zod.coerce.string().uuid()
+})
+
+export const updateInvoiceDraftBodyLinesItemQuantityExclusiveMin = 0;
+
+export const updateInvoiceDraftBodyLinesItemUnitPriceMin = 0;
+
+
+
+
+export const UpdateInvoiceDraftBody = zod.object({
+  "customerId": zod.string(),
+  "warehouseId": zod.string(),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "productId": zod.string(),
+  "quantity": zod.number().gt(updateInvoiceDraftBodyLinesItemQuantityExclusiveMin),
+  "unitPrice": zod.number().min(updateInvoiceDraftBodyLinesItemUnitPriceMin)
+})).min(1)
+})
+
+export const UpdateInvoiceDraftResponse = zod.object({
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary List customer payment history
  */
 export const ListPaymentsQueryParams = zod.object({
