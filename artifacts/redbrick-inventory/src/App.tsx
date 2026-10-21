@@ -758,6 +758,25 @@ function ProductsPage() {
   const editingProduct = (products.data ?? []).find((product) => product.id === editingProductId);
   const filtered = useMemo(() => (products.data ?? []).filter((item) => `${item.sku} ${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase())), [products.data, search]);
   const activeProductCount = (products.data ?? []).filter((product) => product.status === 'active').length;
+  const standardCategories = [
+    'Frozen Chicken & Poultry',
+    'Frozen Fish & Seafood',
+    'Frozen Meat',
+    'Frozen Vegetables & Fruits',
+    'Other Frozen Foods',
+    'Dry Goods & Staples',
+    'Dairy & Eggs',
+    'Beverages',
+    'Snacks & Confectionery',
+    'Household & Personal Care',
+    'Other',
+  ];
+  const categoryOptions = [
+    ...(form.category && !standardCategories.includes(form.category)
+      ? [{ value: form.category, label: `${form.category} (existing)` }]
+      : []),
+    ...standardCategories.map((category) => ({ value: category, label: category })),
+  ];
   const emptyForm = (): typeof form => ({ name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '', status: 'active' });
   const closeEditor = () => {
     setOpen(false);
@@ -958,7 +977,7 @@ function ProductsPage() {
                 <Field label="Product name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Classic red brick" />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="Building materials" />
+                <SelectField label="Category" value={form.category} onChange={(category) => setForm({ ...form, category })} options={categoryOptions} placeholder="Choose a category" testId="select-product-category" />
                 <div>
                   <Field label="Counted as" value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} placeholder="bag, piece, kg…" />
                   <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Choose the unit you sell and count in, such as a bag or piece.</p>
