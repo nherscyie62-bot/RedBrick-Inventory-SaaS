@@ -112,7 +112,8 @@ export const GetDashboardSummaryResponse = zod.object({
   "inventoryValue": zod.number(),
   "lowStockItems": zod.number().int(),
   "topProduct": zod.string(),
-  "activeCustomers": zod.number().int()
+  "activeCustomers": zod.number().int(),
+  "paidInvoicesThisMonth": zod.number().int()
 })
 
 

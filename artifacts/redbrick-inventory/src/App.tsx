@@ -448,7 +448,6 @@ function DashboardPage() {
   const currency = tenant.data?.currency ?? 'GHS';
   const data = summary.data;
   const recentInvoices = activity.data?.filter((item) => item.type === 'invoice').slice(0, 4) ?? [];
-  const paidInvoices = activity.data?.filter((item) => item.type === 'payment').length ?? 0;
   const chartBars = useMemo(() => {
     const now = new Date();
     const days = Array.from({ length: 7 }, (_, index) => {
@@ -495,7 +494,7 @@ function DashboardPage() {
             <DashboardKpiCard label="Overdue Invoices" value={formatMoney(data?.overdueReceivables, currency)} detail="Past due" icon={AlertCircle} tone="rose" loading={summary.isLoading} />
             <DashboardKpiCard label="Inventory Value" value={formatMoney(data?.inventoryValue, currency)} detail="Cost value" icon={Boxes} tone="green" loading={summary.isLoading} />
             <DashboardKpiCard label="Low Stock Items" value={String(data?.lowStockItems ?? 0)} detail="Below reorder level" icon={AlertCircle} tone="amber" loading={summary.isLoading} />
-            <DashboardKpiCard label="Paid Invoices" value={String(paidInvoices)} detail="This month" icon={FileText} tone="blue" loading={activity.isLoading} />
+            <DashboardKpiCard label="Paid Invoices" value={String(data?.paidInvoicesThisMonth ?? 0)} detail="Paid this month" icon={FileText} tone="blue" loading={summary.isLoading} />
           </div>
           <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
             <div className="space-y-4">

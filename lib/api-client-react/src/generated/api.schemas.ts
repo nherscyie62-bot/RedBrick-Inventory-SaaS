@@ -74,6 +74,7 @@ export interface DashboardSummary {
   lowStockItems: number;
   topProduct: string;
   activeCustomers: number;
+  paidInvoicesThisMonth: number;
 }
 
 export type ActivityItemType = typeof ActivityItemType[keyof typeof ActivityItemType];

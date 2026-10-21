@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import {
   GetDashboardActivityResponse,
   GetDashboardSummaryResponse,
@@ -8,6 +8,8 @@ import {
   activityItemsTable,
   customersTable,
   invoicesTable,
+  paymentAllocationsTable,
+  paymentsTable,
   productsTable,
   warehousesTable,
   db,
@@ -23,7 +25,7 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
   const monthStartDate = monthStart.toISOString().slice(0, 10);
   const today = new Date().toISOString().slice(0, 10);
 
-  const [customers, products, warehouses, sales] = await Promise.all([
+  const [customers, products, warehouses, sales, paidInvoices] = await Promise.all([
     db
       .select({
         count: sql<number>`count(*) filter (where ${customersTable.status} = 'active')::int`,
@@ -55,6 +57,22 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
           sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid', 'overdue')`,
         ),
       ),
+    db
+      .select({
+        count: sql<number>`count(distinct ${paymentAllocationsTable.invoiceId})::int`,
+      })
+      .from(paymentAllocationsTable)
+      .innerJoin(paymentsTable, eq(paymentsTable.id, paymentAllocationsTable.paymentId))
+      .innerJoin(invoicesTable, eq(invoicesTable.id, paymentAllocationsTable.invoiceId))
+      .where(
+        and(
+          eq(paymentsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.status, "paid"),
+          gte(paymentsTable.paymentDate, monthStartDate),
+          lte(paymentsTable.paymentDate, today),
+        ),
+      ),
   ]);
 
   const totals = sales[0];
@@ -68,6 +86,7 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       lowStockItems: Number(products[0]?.lowStock ?? 0),
       topProduct: "Premium Storage Box",
       activeCustomers: Number(customers[0]?.count ?? 0),
+      paidInvoicesThisMonth: Number(paidInvoices[0]?.count ?? 0),
     }),
   );
 });

@@ -6,3 +6,4 @@
 - [Vercel evidence storage](vercel-evidence-storage.md) — Vercel uses private Blob; legacy Replit uploads need an explicit migration before they can be served there.
 - [Invoice draft edit policy](invoice-draft-edit-policy.md) — only drafts are editable; posting locks invoices to preserve stock and account history.
 - [Product archive policy](product-archive-policy.md) — archive products instead of hard-deleting them; retain stock and historical transaction links.
+- [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.

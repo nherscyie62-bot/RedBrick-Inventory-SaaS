@@ -15,4 +15,5 @@ export interface DashboardSummary {
   lowStockItems: number;
   topProduct: string;
   activeCustomers: number;
+  paidInvoicesThisMonth: number;
 }

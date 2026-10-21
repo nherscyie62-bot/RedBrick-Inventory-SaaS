@@ -960,6 +960,8 @@ components:
           type: string
         activeCustomers:
           type: integer
+        paidInvoicesThisMonth:
+          type: integer
       required:
         - todaySales
         - monthlySales
@@ -969,6 +971,7 @@ components:
         - lowStockItems
         - topProduct
         - activeCustomers
+        - paidInvoicesThisMonth
 
     ActivityItem:
       type: object
