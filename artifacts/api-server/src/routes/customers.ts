@@ -1,11 +1,14 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   CreateCustomerBody,
   CreateCustomerResponse,
   ListCustomersResponse,
+  UpdateCustomerBody,
+  UpdateCustomerParams,
+  UpdateCustomerResponse,
 } from "@workspace/api-zod";
-import { customersTable, db, tenantsTable } from "@workspace/db";
+import { auditLogsTable, customersTable, db, tenantsTable } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
@@ -31,6 +34,98 @@ router.get("/customers", async (_req, res): Promise<void> => {
         createdAt: customer.createdAt,
       })),
     ),
+  );
+});
+
+router.patch("/customers/:customerId", async (req, res): Promise<void> => {
+  const parsedParams = UpdateCustomerParams.safeParse(req.params);
+  if (!parsedParams.success) {
+    res.status(400).json({ error: parsedParams.error.message });
+    return;
+  }
+  const parsedBody = UpdateCustomerBody.safeParse(req.body);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.message });
+    return;
+  }
+
+  const input = parsedBody.data;
+  const updated = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(customersTable)
+      .where(
+        and(
+          eq(customersTable.id, parsedParams.data.customerId),
+          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!existing) return null;
+
+    const [customer] = await tx
+      .update(customersTable)
+      .set({
+        name: input.name.trim(),
+        category: input.category.trim(),
+        phone: input.phone.trim(),
+        email: input.email.trim(),
+        status: input.status,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(customersTable.id, existing.id),
+          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .returning();
+    if (!customer) return null;
+
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "customer.updated",
+      entityType: "customer",
+      entityId: customer.id,
+      beforeValue: {
+        code: existing.code,
+        name: existing.name,
+        category: existing.category,
+        phone: existing.phone,
+        email: existing.email,
+        status: existing.status,
+      },
+      afterValue: {
+        code: customer.code,
+        name: customer.name,
+        category: customer.category,
+        phone: customer.phone,
+        email: customer.email,
+        status: customer.status,
+      },
+    });
+    return customer;
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: "Customer not found" });
+    return;
+  }
+
+  res.json(
+    UpdateCustomerResponse.parse({
+      id: updated.id,
+      code: updated.code,
+      name: updated.name,
+      category: updated.category,
+      phone: updated.phone,
+      email: updated.email,
+      outstandingBalance: updated.outstandingBalance,
+      status: updated.status,
+      createdAt: updated.createdAt,
+    }),
   );
 });
 

@@ -22,6 +22,8 @@ export * from './customerReturnReason';
 export * from './customerReturnStatus';
 export * from './customerStatement';
 export * from './customerStatus';
+export * from './customerUpdate';
+export * from './customerUpdateStatus';
 export * from './dashboardSummary';
 export * from './defectiveStock';
 export * from './getCustomerStatementParams';

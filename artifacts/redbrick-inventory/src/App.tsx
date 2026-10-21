@@ -62,6 +62,7 @@ import {
   useCreateProduct,
   useCreateWarehouse,
   useCreateInvoice,
+  useUpdateCustomer,
   useUpdateInvoiceDraft,
   useGetDashboardActivity,
   useGetDashboardSummary,
@@ -585,28 +586,141 @@ function CustomersPage() {
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const currency = tenant.data?.currency ?? 'GHS';
   const create = useCreateCustomer();
+  const update = useUpdateCustomer();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', category: '', customCategory: '', phone: '', email: '' });
-  const [createdCode, setCreatedCode] = useState('');
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ name: string; category: string; customCategory: string; phone: string; email: string; status: 'active' | 'inactive' }>({ name: '', category: '', customCategory: '', phone: '', email: '', status: 'active' });
+  const [formError, setFormError] = useState('');
+  const [customerFeedback, setCustomerFeedback] = useState<{ title: string; detail: string; code: string } | null>(null);
+  const editingCustomer = (customers.data ?? []).find((customer) => customer.id === editingCustomerId);
   const filtered = useMemo(() => (customers.data ?? []).filter((item) => `${item.code} ${item.name} ${item.category} ${item.email}`.toLowerCase().includes(search.toLowerCase())), [customers.data, search]);
-  const submit = (event: FormEvent) => { event.preventDefault(); const { customCategory, ...customerData } = form; create.mutate({ data: { ...customerData, category: form.category === 'Other' ? customCategory.trim() : form.category } }, { onSuccess: (customer) => { setCreatedCode(customer.code); queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setOpen(false); setForm({ name: '', category: '', customCategory: '', phone: '', email: '' }); } }); };
+  const emptyForm = (): typeof form => ({ name: '', category: '', customCategory: '', phone: '', email: '', status: 'active' });
+  const closeCustomer = () => {
+    setOpen(false);
+    setEditingCustomerId(null);
+    setForm(emptyForm());
+    setFormError('');
+    create.reset();
+    update.reset();
+  };
+  const openNewCustomer = () => {
+    create.reset();
+    update.reset();
+    setEditingCustomerId(null);
+    setForm(emptyForm());
+    setFormError('');
+    setCustomerFeedback(null);
+    setOpen(true);
+  };
+  const openEditCustomer = (customer: NonNullable<typeof customers.data>[number]) => {
+    const presetTypes = ['Retail', 'Wholesale', 'Contractor', 'Distributor'];
+    const hasPresetType = presetTypes.includes(customer.category);
+    create.reset();
+    update.reset();
+    setEditingCustomerId(customer.id);
+    setForm({
+      name: customer.name,
+      category: hasPresetType ? customer.category : 'Other',
+      customCategory: hasPresetType ? '' : customer.category,
+      phone: customer.phone,
+      email: customer.email,
+      status: customer.status === 'inactive' ? 'inactive' : 'active',
+    });
+    setFormError('');
+    setCustomerFeedback(null);
+    setOpen(true);
+  };
+  const refreshCustomerViews = () => {
+    void queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+    void queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.some((part) =>
+        typeof part === 'string' &&
+        (part.startsWith('/api/invoices') || part.startsWith('/api/customer-statements') || part.startsWith('/api/reports')),
+      ),
+    });
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setFormError('');
+    const category = form.category === 'Other' ? form.customCategory.trim() : form.category;
+    if (!form.name.trim() || !category) {
+      setFormError('Enter a customer name and customer type.');
+      return;
+    }
+    const profile = {
+      name: form.name.trim(),
+      category,
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      status: form.status,
+    };
+    if (editingCustomerId) {
+      update.mutate(
+        { customerId: editingCustomerId, data: profile },
+        {
+          onSuccess: (customer) => {
+            refreshCustomerViews();
+            setCustomerFeedback({ title: 'Customer updated', detail: 'Profile changes have been saved.', code: customer.code });
+            closeCustomer();
+          },
+        },
+      );
+      return;
+    }
+    create.mutate(
+      { data: { name: profile.name, category: profile.category, phone: profile.phone, email: profile.email } },
+      {
+        onSuccess: (customer) => {
+          void queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+          setCustomerFeedback({ title: 'Customer added', detail: 'Use this account code on orders and statements.', code: customer.code });
+          closeCustomer();
+        },
+      },
+    );
+  };
   return (
     <div className="rb-enter">
-      <PageHeader eyebrow="Manage / customer book" title="Customers" description="Keep the people and businesses behind every order easy to find." action={<Button onClick={() => setOpen(true)} data-testid="button-create-customer"><Plus className="h-3.5 w-3.5" /> Add customer</Button>} />
-      {createdCode && <div role="status" aria-live="polite" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3"><div><div className="text-[12px] font-bold">Customer added</div><div className="mt-0.5 text-[11px] text-muted-foreground">Use this account code on orders and statements.</div></div><code className="rounded-md bg-background px-2.5 py-1.5 font-mono text-[12px] font-bold text-primary">{createdCode}</code></div>}
+      <PageHeader eyebrow="Manage / customer book" title="Customers" description="Keep the people and businesses behind every order easy to find." action={<Button onClick={openNewCustomer} data-testid="button-create-customer"><Plus className="h-3.5 w-3.5" /> Add customer</Button>} />
+      {customerFeedback && <div role="status" aria-live="polite" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/20 bg-accent/5 px-4 py-3" data-testid="status-customer-saved"><div><div className="text-[12px] font-bold">{customerFeedback.title}</div><div className="mt-0.5 text-[11px] text-muted-foreground">{customerFeedback.detail}</div></div><code className="rounded-md bg-background px-2.5 py-1.5 font-mono text-[12px] font-bold text-primary">{customerFeedback.code}</code></div>}
       {customers.isError ? <QueryError /> : <TableFrame>
         <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><div className="text-sm font-extrabold">Customer directory</div><div className="mt-1 text-[11px] text-muted-foreground">{customers.data?.length ?? 0} accounts in this workspace</div></div><SearchBar value={search} onChange={setSearch} placeholder="Search customers..." /></div>
-        <table className="w-full min-w-[860px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Account</th><th className="px-4 py-3 font-medium">Customer type</th><th className="px-4 py-3 font-medium">Contact</th><th className="px-4 py-3 font-medium">Outstanding</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Added</th><th className="px-4 py-3 text-right font-medium">Statement</th></tr></thead>
+        <table className="w-full min-w-[900px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Account</th><th className="px-4 py-3 font-medium">Customer type</th><th className="px-4 py-3 font-medium">Contact</th><th className="px-4 py-3 font-medium">Outstanding</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 font-medium">Added</th><th className="px-4 py-3 text-right font-medium">Actions</th></tr></thead>
           <tbody className="divide-y divide-border">
             {customers.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
-            {!customers.isLoading && filtered.map((customer) => <tr key={customer.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-customer-${customer.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{customer.code}</div><div className="mt-1 font-bold">{customer.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{customer.category || 'General'}</td><td className="px-4 py-3.5"><div>{customer.phone || '—'}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{customer.email || '—'}</div></td><td className="px-4 py-3.5 font-mono font-medium">{formatMoneyExact(customer.outstandingBalance, currency)}</td><td className="px-4 py-3.5"><StatusPill status={customer.status} /></td><td className="px-5 py-3.5 text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td><td className="px-4 py-3.5 text-right"><Link href={`/payments?customerId=${encodeURIComponent(customer.id)}`} className="font-bold text-primary hover:underline" data-testid={`link-customer-statement-${customer.id}`}>Open statement</Link></td></tr>)}
-            {!customers.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={Users} title={search ? 'No matching customers' : 'Your customer book is empty'} description={search ? 'Try a different name, code, or category.' : 'Add the first account to begin your customer book.'} action={!search ? <Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add customer</Button> : undefined} /></td></tr>}
+            {!customers.isLoading && filtered.map((customer) => <tr key={customer.id} className="text-[12px] transition-colors hover:bg-muted/30" data-testid={`row-customer-${customer.id}`}><td className="px-5 py-3.5"><div className="font-mono text-[10px] text-primary">{customer.code}</div><div className="mt-1 font-bold">{customer.name}</div></td><td className="px-4 py-3.5 text-muted-foreground">{customer.category || 'General'}</td><td className="px-4 py-3.5"><div>{customer.phone || '—'}</div><div className="mt-0.5 text-[10px] text-muted-foreground">{customer.email || '—'}</div></td><td className="px-4 py-3.5 font-mono font-medium">{formatMoneyExact(customer.outstandingBalance, currency)}</td><td className="px-4 py-3.5"><StatusPill status={customer.status} /></td><td className="px-5 py-3.5 text-muted-foreground">{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</td><td className="px-4 py-3.5"><div className="flex items-center justify-end gap-3 whitespace-nowrap"><Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openEditCustomer(customer)} data-testid={`button-edit-customer-${customer.id}`}><Pencil className="h-3 w-3" /> Edit</Button><Link href={`/payments?customerId=${encodeURIComponent(customer.id)}`} className="font-bold text-primary hover:underline" data-testid={`link-customer-statement-${customer.id}`}>Open statement</Link></div></td></tr>)}
+            {!customers.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={Users} title={search ? 'No matching customers' : 'Your customer book is empty'} description={search ? 'Try a different name, code, or category.' : 'Add the first account to begin your customer book.'} action={!search ? <Button onClick={openNewCustomer}><Plus className="h-3.5 w-3.5" /> Add customer</Button> : undefined} /></td></tr>}
           </tbody>
         </table>
       </TableFrame>}
-      {open && <Modal title="Add customer" description="Create a customer account for orders and receivables." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><div className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Account code</span><div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 text-[12px]"><span className="font-mono font-bold text-primary">CUS-</span><span className="ml-1 text-muted-foreground">number assigned on save</span></div><p className="text-[10px] leading-4 text-muted-foreground">Generated automatically for this customer.</p></div><Field label="Customer name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Northline Market" /></div><div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer type" value={form.category} onChange={(category) => setForm({ ...form, category, customCategory: category === 'Other' ? form.customCategory : '' })} options={[{ value: 'Retail', label: 'Retail' }, { value: 'Wholesale', label: 'Wholesale' }, { value: 'Contractor', label: 'Contractor' }, { value: 'Distributor', label: 'Distributor' }, { value: 'Other', label: 'Other' }]} placeholder="Select customer type" required testId="select-customer-type" /><Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+233 20 000 0000" /></div>{form.category === 'Other' && <Field label="Enter customer type" required value={form.customCategory} onChange={(event) => setForm({ ...form, customCategory: event.target.value })} placeholder="e.g. Government" />}<Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="orders@example.gh" />{create.isError && <QueryError message="Customer could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.name.trim() || !form.category || (form.category === 'Other' && !form.customCategory.trim())} data-testid="button-save-customer">{create.isPending ? 'Saving…' : 'Save customer'}</Button></div></form></Modal>}
+      {open && <Modal title={editingCustomerId ? 'Edit customer' : 'Add customer'} description={editingCustomerId ? 'Update customer details and account status. The account code and outstanding balance are protected.' : 'Create a customer account for orders and receivables.'} onClose={closeCustomer}><form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="block space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Account code</span>
+            {editingCustomer ? <div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 font-mono text-[12px] font-bold text-primary">{editingCustomer.code}</div> : <div className="flex h-10 items-center rounded-lg border border-dashed border-border bg-muted/30 px-3 text-[12px]"><span className="font-mono font-bold text-primary">CUS-</span><span className="ml-1 text-muted-foreground">number assigned on save</span></div>}
+            <p className="text-[10px] leading-4 text-muted-foreground">{editingCustomer ? `Balance remains ${formatMoneyExact(editingCustomer.outstandingBalance, currency)}.` : 'Generated automatically for this customer.'}</p>
+          </div>
+          <Field label="Customer name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Northline Market" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField label="Customer type" value={form.category} onChange={(category) => setForm({ ...form, category, customCategory: category === 'Other' ? form.customCategory : '' })} options={[{ value: 'Retail', label: 'Retail' }, { value: 'Wholesale', label: 'Wholesale' }, { value: 'Contractor', label: 'Contractor' }, { value: 'Distributor', label: 'Distributor' }, { value: 'Other', label: 'Other' }]} placeholder="Select customer type" required testId="select-customer-type" />
+          <Field label="Phone" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+233 20 000 0000" />
+        </div>
+        {form.category === 'Other' && <Field label="Enter customer type" required value={form.customCategory} onChange={(event) => setForm({ ...form, customCategory: event.target.value })} placeholder="e.g. Government" />}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="orders@example.gh" />
+          {editingCustomerId && <SelectField label="Account status" value={form.status} onChange={(status) => setForm({ ...form, status: status === 'inactive' ? 'inactive' : 'active' })} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }]} required testId="select-customer-status" />}
+        </div>
+        {formError && <QueryError message={formError} />}
+        {create.isError && !editingCustomerId && <QueryError message="Customer could not be created. Check the details and try again." />}
+        {update.isError && editingCustomerId && <QueryError message="Customer could not be updated. Refresh the customer list and try again." />}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={closeCustomer}>Cancel</Button>
+          <Button type="submit" disabled={create.isPending || update.isPending || !form.name.trim() || !form.category || (form.category === 'Other' && !form.customCategory.trim())} data-testid="button-save-customer">{create.isPending || update.isPending ? 'Saving…' : editingCustomerId ? 'Save changes' : 'Save customer'}</Button>
+        </div>
+      </form></Modal>}
     </div>
   );
 }
@@ -970,40 +1084,37 @@ function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [loadedEditInvoiceId, setLoadedEditInvoiceId] = useState<string | null>(null);
+  const [editLoadError, setEditLoadError] = useState('');
   const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState('');
   const [postError, setPostError] = useState('');
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState(emptyForm);
-  const filtered = useMemo(() => (invoices.data ?? []).filter((invoice) => {
-    const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
-    return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
-  }), [invoices.data, search, statusFilter]);
-  const draftTotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
-  const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
-  const closeInvoice = () => {
-    setOpen(false);
-    setEditingInvoiceId(null);
-    setForm(emptyForm());
-    setFormError('');
-    create.reset();
-    update.reset();
-  };
-  const openNewInvoice = () => {
-    create.reset();
-    update.reset();
-    setEditingInvoiceId(null);
-    setForm(emptyForm());
-    setFormError('');
-    setSavedMessage('');
-    setPostError('');
-    setOpen(true);
-  };
-  const openDraftForEdit = (invoice: NonNullable<typeof invoices.data>[number]) => {
-    if (invoice.status !== 'draft') return;
-    create.reset();
-    update.reset();
-    setEditingInvoiceId(invoice.id);
+  const editInvoiceQuery = useGetInvoice(editingInvoiceId ?? '', {
+    query: {
+      queryKey: getGetInvoiceQueryKey(editingInvoiceId ?? ''),
+      enabled: Boolean(editingInvoiceId),
+      staleTime: 0,
+      refetchOnWindowFocus: false,
+    },
+  });
+  const editInvoiceReady = !editingInvoiceId || loadedEditInvoiceId === editingInvoiceId;
+  useEffect(() => {
+    if (!editingInvoiceId || loadedEditInvoiceId === editingInvoiceId || editInvoiceQuery.isLoading || editInvoiceQuery.isFetching) return;
+    if (editInvoiceQuery.isError) {
+      setEditLoadError('The latest invoice draft could not be loaded. Close this window and try again.');
+      return;
+    }
+    const invoice = editInvoiceQuery.data;
+    if (!invoice || invoice.id !== editingInvoiceId) {
+      setEditLoadError('The latest invoice draft could not be found. Close this window and refresh the invoice list.');
+      return;
+    }
+    if (invoice.status !== 'draft') {
+      setEditLoadError('This invoice has already been posted. Posted invoices cannot be edited.');
+      return;
+    }
     setForm({
       customerId: invoice.customerId,
       warehouseId: invoice.warehouseId,
@@ -1016,6 +1127,45 @@ function InvoicesPage() {
         unitPrice: String(line.unitPrice),
       })),
     });
+    setLoadedEditInvoiceId(invoice.id);
+    setEditLoadError('');
+  }, [editingInvoiceId, loadedEditInvoiceId, editInvoiceQuery.data, editInvoiceQuery.isError, editInvoiceQuery.isFetching, editInvoiceQuery.isLoading]);
+  const filtered = useMemo(() => (invoices.data ?? []).filter((invoice) => {
+    const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
+    return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
+  }), [invoices.data, search, statusFilter]);
+  const draftTotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
+  const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
+  const closeInvoice = () => {
+    setOpen(false);
+    setEditingInvoiceId(null);
+    setLoadedEditInvoiceId(null);
+    setEditLoadError('');
+    setForm(emptyForm());
+    setFormError('');
+    create.reset();
+    update.reset();
+  };
+  const openNewInvoice = () => {
+    create.reset();
+    update.reset();
+    setEditingInvoiceId(null);
+    setLoadedEditInvoiceId(null);
+    setEditLoadError('');
+    setForm(emptyForm());
+    setFormError('');
+    setSavedMessage('');
+    setPostError('');
+    setOpen(true);
+  };
+  const openDraftForEdit = (invoice: NonNullable<typeof invoices.data>[number]) => {
+    if (invoice.status !== 'draft') return;
+    create.reset();
+    update.reset();
+    setEditingInvoiceId(invoice.id);
+    setLoadedEditInvoiceId(null);
+    setEditLoadError('');
+    setForm(emptyForm());
     setFormError('');
     setSavedMessage('');
     setPostError('');
@@ -1031,6 +1181,10 @@ function InvoicesPage() {
   const submitInvoice = (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
+    if (!editInvoiceReady) {
+      setFormError('Wait for the latest invoice draft to finish loading before saving.');
+      return;
+    }
     if (!form.customerId || !form.warehouseId || !form.issueDate || !form.dueDate || form.lines.length === 0 || form.lines.some((line) => !line.productId || Number(line.quantity) <= 0 || Number(line.unitPrice) < 0)) {
       setFormError('Complete each required field and add at least one valid line item.');
       return;
@@ -1096,6 +1250,9 @@ function InvoicesPage() {
       </TableFrame>}
       {viewInvoiceId && <InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} />}
       {open && <Modal title={editingInvoiceId ? 'Edit invoice draft' : 'New invoice draft'} description={editingInvoiceId ? 'Update the draft details before posting. Stock is not affected until the invoice is posted.' : 'Build the invoice now; posting deducts stock and moves it into the issued ledger.'} onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
+        {editingInvoiceId && !editInvoiceReady && !editLoadError && <div role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground">Loading the latest draft details…</div>}
+        {editingInvoiceId && editLoadError && <QueryError message={editLoadError} />}
+        <fieldset disabled={!editInvoiceReady} className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-60">
         <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
         <div className="rounded-xl border border-border">
@@ -1113,10 +1270,11 @@ function InvoicesPage() {
            <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoneyExact(draftTotal, currency)}</span></div>
         </div>
         <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
+        </fieldset>
         {formError && <QueryError message={formError} />}
         {create.isError && <QueryError message="Draft could not be created. Check the line items and try again." />}
         {update.isError && <QueryError message="Draft could not be updated. It may have been posted; refresh the invoice list and try again." />}
-        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={closeInvoice} data-testid="button-cancel-invoice">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending || draftTotal <= 0} data-testid="button-save-invoice">{create.isPending || update.isPending ? 'Saving…' : editingInvoiceId ? 'Save changes' : 'Save draft'}</Button></div>
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={closeInvoice} data-testid="button-cancel-invoice">Cancel</Button><Button type="submit" disabled={create.isPending || update.isPending || !editInvoiceReady || draftTotal <= 0} data-testid="button-save-invoice">{create.isPending || update.isPending ? 'Saving…' : editingInvoiceId ? 'Save changes' : 'Save draft'}</Button></div>
       </form></Modal>}
     </div>
   );

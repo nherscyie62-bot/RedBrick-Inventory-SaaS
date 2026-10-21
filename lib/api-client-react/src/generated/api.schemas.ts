@@ -144,6 +144,23 @@ export interface CustomerInput {
   status?: CustomerInputStatus;
 }
 
+export type CustomerUpdateStatus = typeof CustomerUpdateStatus[keyof typeof CustomerUpdateStatus];
+
+
+export const CustomerUpdateStatus = {
+  active: 'active',
+  inactive: 'inactive',
+} as const;
+
+export interface CustomerUpdate {
+  /** @minLength 1 */
+  name: string;
+  category: string;
+  phone: string;
+  email: string;
+  status: CustomerUpdateStatus;
+}
+
 export type ProductStatus = typeof ProductStatus[keyof typeof ProductStatus];
 
 

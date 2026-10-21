@@ -161,6 +161,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/Customer"
 
+  /customers/{customerId}:
+    patch:
+      operationId: updateCustomer
+      tags: [customers]
+      summary: Update a customer profile
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerUpdate"
+      responses:
+        "200":
+          description: Updated customer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "400":
+          description: Invalid customer details
+        "404":
+          description: Customer not found
+
   /products:
     get:
       operationId: listProducts
@@ -962,6 +992,23 @@ components:
           type: string
           enum: [active, inactive]
       required: [name, category, phone, email]
+
+    CustomerUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        category:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive]
+      required: [name, category, phone, email, status]
 
     Product:
       type: object

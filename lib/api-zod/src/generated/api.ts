@@ -415,6 +415,37 @@ export const CreateCustomerResponse = zod.object({
 
 
 /**
+ * @summary Update a customer profile
+ */
+export const UpdateCustomerParams = zod.object({
+  "customerId": zod.coerce.string().uuid()
+})
+
+
+
+
+export const UpdateCustomerBody = zod.object({
+  "name": zod.string().min(1),
+  "category": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "status": zod.enum(['active', 'inactive'])
+})
+
+export const UpdateCustomerResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "outstandingBalance": zod.number(),
+  "status": zod.enum(['active', 'inactive']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary List products
  */
 export const ListProductsResponseItem = zod.object({
