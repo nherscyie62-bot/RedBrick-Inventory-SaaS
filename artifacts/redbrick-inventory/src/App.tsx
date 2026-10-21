@@ -1102,6 +1102,13 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] ${styles[status] ?? 'bg-muted text-muted-foreground'}`} data-testid={`status-${status}`}><span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />{status.replace('_', ' ')}</span>;
 }
 
+function generateInventoryMovementReference() {
+  const now = new Date();
+  const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase();
+  return `MOV-${date}-${suffix}`;
+}
+
 function InventoryPage() {
   const summary = useGetInventorySummary({ query: { queryKey: getGetInventorySummaryQueryKey() } });
   const balances = useListInventoryBalances({ query: { queryKey: getListInventoryBalancesQueryKey() } });
@@ -1118,6 +1125,11 @@ function InventoryPage() {
   const [form, setForm] = useState({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
   const productRows = summary.data?.products ?? products.data ?? [];
   const warehouseRows = summary.data?.warehouses ?? warehouses.data ?? [];
+  const openMovement = () => {
+    setSaved(false);
+    setForm((current) => ({ ...current, reference: generateInventoryMovementReference() }));
+    setMovementOpen(true);
+  };
   const suggestedUnitCost = (productId: string, warehouseId: string) => {
     const productBalances = (balances.data ?? []).filter((balance) => balance.productId === productId);
     const warehouseBalance = warehouseId
@@ -1184,7 +1196,7 @@ function InventoryPage() {
         eyebrow="Operate / stock control"
         title="Inventory"
         description="See stock across every warehouse and make the next movement with confidence."
-        action={<Button onClick={() => { setSaved(false); setMovementOpen(true); }} data-testid="button-record-movement"><Plus className="h-3.5 w-3.5" /> Record movement</Button>}
+        action={<Button onClick={openMovement} data-testid="button-record-movement"><Plus className="h-3.5 w-3.5" /> Record movement</Button>}
       />
       {saved && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-movement-saved"><CheckCircle2 className="h-4 w-4" /> Movement recorded. Stock totals are up to date.</div>}
       {hasError ? <QueryError message="Inventory data is temporarily unavailable." /> : (
@@ -1212,7 +1224,7 @@ function InventoryPage() {
                     const low = product.stockOnHand <= product.reorderLevel;
                     return <tr key={product.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-inventory-product-${product.id}`}><td className="px-4 py-3.5"><div className="font-bold">{product.name}</div><div className="mt-1 font-mono text-[9px] text-primary">{product.sku} · {product.unit}</div></td><td className={`px-3 py-3.5 font-mono font-bold ${low ? 'text-[#a86b1e]' : ''}`}>{product.stockOnHand}</td><td className="px-3 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-3 py-3.5 font-mono">{formatMoney(product.sellingPrice, currency)}</td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold ${low ? 'bg-amber-100 text-amber-700' : 'bg-accent/10 text-accent'}`} data-testid={`status-stock-${product.id}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{low ? 'Replenish' : 'Healthy'}</span></td></tr>;
                   })}
-                  {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={5}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={() => setMovementOpen(true)}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
+                  {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={5}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={openMovement}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
                 </tbody>
               </table>
             </TableFrame>
@@ -1244,7 +1256,7 @@ function InventoryPage() {
           <Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" />
           <div><Field label="Unit cost (GHS)" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Prefilled from this product’s average or latest recorded cost. You can change it for this movement.</p></div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2"><Field label="Reference" required value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="PO-2048" data-testid="input-movement-reference" /><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><div><Field label="Reference" required readOnly value={form.reference} placeholder="Generated automatically" data-testid="input-movement-reference" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Generated automatically for this movement.</p></div><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
         {create.isError && <QueryError message="Movement could not be recorded. Check stock rules and try again." />}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={resetMovement} data-testid="button-cancel-movement">Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-save-movement">{create.isPending ? 'Recording…' : 'Record movement'}</Button></div>
       </form></Modal>}
