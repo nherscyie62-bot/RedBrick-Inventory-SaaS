@@ -497,6 +497,64 @@ export const CreateProductResponse = zod.object({
 
 
 /**
+ * @summary Update a product profile
+ */
+export const UpdateProductParams = zod.object({
+  "productId": zod.coerce.string().uuid()
+})
+
+
+
+export const updateProductBodySellingPriceMin = 0;
+
+export const updateProductBodyReorderLevelMin = 0;
+
+
+
+export const UpdateProductBody = zod.object({
+  "name": zod.string().min(1),
+  "category": zod.string(),
+  "unit": zod.string().min(1),
+  "sellingPrice": zod.number().min(updateProductBodySellingPriceMin),
+  "reorderLevel": zod.number().min(updateProductBodyReorderLevelMin),
+  "status": zod.enum(['active', 'inactive'])
+})
+
+export const UpdateProductResponse = zod.object({
+  "id": zod.string(),
+  "sku": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "unit": zod.string(),
+  "sellingPrice": zod.number(),
+  "stockOnHand": zod.number(),
+  "reorderLevel": zod.number(),
+  "status": zod.enum(['active', 'inactive'])
+})
+
+
+/**
+ * Marks a product inactive and preserves its stock, invoices, and inventory history.
+ * @summary Archive a product
+ */
+export const DeleteProductParams = zod.object({
+  "productId": zod.coerce.string().uuid()
+})
+
+export const DeleteProductResponse = zod.object({
+  "id": zod.string(),
+  "sku": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "unit": zod.string(),
+  "sellingPrice": zod.number(),
+  "stockOnHand": zod.number(),
+  "reorderLevel": zod.number(),
+  "status": zod.enum(['active', 'inactive'])
+})
+
+
+/**
  * @summary List warehouses
  */
 export const ListWarehousesResponseItem = zod.object({

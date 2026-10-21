@@ -53,6 +53,8 @@ export * from './product';
 export * from './productInput';
 export * from './productInputStatus';
 export * from './productStatus';
+export * from './productUpdate';
+export * from './productUpdateStatus';
 export * from './promotion';
 export * from './promotionInput';
 export * from './promotionLine';

@@ -1,11 +1,16 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   CreateProductBody,
   CreateProductResponse,
+  DeleteProductParams,
+  DeleteProductResponse,
   ListProductsResponse,
+  UpdateProductBody,
+  UpdateProductParams,
+  UpdateProductResponse,
 } from "@workspace/api-zod";
-import { db, productsTable, tenantsTable } from "@workspace/db";
+import { auditLogsTable, db, productsTable, tenantsTable } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
@@ -31,6 +36,172 @@ router.get("/products", async (_req, res): Promise<void> => {
         status: product.status,
       })),
     ),
+  );
+});
+
+router.patch("/products/:productId", async (req, res): Promise<void> => {
+  const parsedParams = UpdateProductParams.safeParse(req.params);
+  if (!parsedParams.success) {
+    res.status(400).json({ error: parsedParams.error.message });
+    return;
+  }
+  const parsedBody = UpdateProductBody.safeParse(req.body);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.message });
+    return;
+  }
+
+  const input = parsedBody.data;
+  if (!input.name.trim() || !input.unit.trim()) {
+    res.status(400).json({ error: "Product name and unit cannot be blank" });
+    return;
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(productsTable)
+      .where(
+        and(
+          eq(productsTable.id, parsedParams.data.productId),
+          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!existing) return null;
+
+    const [product] = await tx
+      .update(productsTable)
+      .set({
+        name: input.name.trim(),
+        category: input.category.trim(),
+        unit: input.unit.trim(),
+        sellingPrice: input.sellingPrice,
+        reorderLevel: input.reorderLevel,
+        status: input.status,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(productsTable.id, existing.id),
+          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .returning();
+    if (!product) return null;
+
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "product.updated",
+      entityType: "product",
+      entityId: product.id,
+      beforeValue: {
+        sku: existing.sku,
+        name: existing.name,
+        category: existing.category,
+        unit: existing.unit,
+        sellingPrice: existing.sellingPrice,
+        reorderLevel: existing.reorderLevel,
+        status: existing.status,
+      },
+      afterValue: {
+        sku: product.sku,
+        name: product.name,
+        category: product.category,
+        unit: product.unit,
+        sellingPrice: product.sellingPrice,
+        reorderLevel: product.reorderLevel,
+        status: product.status,
+      },
+    });
+    return product;
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+
+  res.json(
+    UpdateProductResponse.parse({
+      id: updated.id,
+      sku: updated.sku,
+      name: updated.name,
+      category: updated.category,
+      unit: updated.unit,
+      sellingPrice: updated.sellingPrice,
+      stockOnHand: updated.stockOnHand,
+      reorderLevel: updated.reorderLevel,
+      status: updated.status,
+    }),
+  );
+});
+
+router.delete("/products/:productId", async (req, res): Promise<void> => {
+  const parsedParams = DeleteProductParams.safeParse(req.params);
+  if (!parsedParams.success) {
+    res.status(400).json({ error: parsedParams.error.message });
+    return;
+  }
+
+  const archived = await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(productsTable)
+      .where(
+        and(
+          eq(productsTable.id, parsedParams.data.productId),
+          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    if (!existing) return null;
+    if (existing.status === "inactive") return existing;
+
+    const [product] = await tx
+      .update(productsTable)
+      .set({ status: "inactive", updatedAt: new Date() })
+      .where(
+        and(
+          eq(productsTable.id, existing.id),
+          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+        ),
+      )
+      .returning();
+    if (!product) return null;
+
+    await tx.insert(auditLogsTable).values({
+      tenantId: REDBRICK_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "product.archived",
+      entityType: "product",
+      entityId: product.id,
+      beforeValue: { sku: existing.sku, name: existing.name, status: existing.status },
+      afterValue: { sku: product.sku, name: product.name, status: product.status },
+    });
+    return product;
+  });
+
+  if (!archived) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+
+  res.json(
+    DeleteProductResponse.parse({
+      id: archived.id,
+      sku: archived.sku,
+      name: archived.name,
+      category: archived.category,
+      unit: archived.unit,
+      sellingPrice: archived.sellingPrice,
+      stockOnHand: archived.stockOnHand,
+      reorderLevel: archived.reorderLevel,
+      status: archived.status,
+    }),
   );
 });
 

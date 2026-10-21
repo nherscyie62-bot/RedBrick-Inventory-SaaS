@@ -227,6 +227,15 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       })
       .from(invoiceLinesTable)
       .where(eq(invoiceLinesTable.invoiceId, invoice.id));
+    const previouslySelectedProducts = new Set(previousLines.map((line) => line.productId));
+    const newlyAddedInactiveProduct = products.some(
+      (product, index) =>
+        product[0]!.status !== "active" &&
+        !previouslySelectedProducts.has(input.lines[index]!.productId),
+    );
+    if (newlyAddedInactiveProduct) {
+      return { error: "Inactive products cannot be added to an invoice draft", status: 409 as const };
+    }
 
     await tx
       .update(invoicesTable)
@@ -362,6 +371,10 @@ router.post("/invoices", async (req, res): Promise<void> => {
   );
   if (products.some((product) => !product[0])) {
     res.status(404).json({ error: "One or more products were not found" });
+    return;
+  }
+  if (products.some((product) => product[0]!.status !== "active")) {
+    res.status(409).json({ error: "Inactive products cannot be added to an invoice draft" });
     return;
   }
 

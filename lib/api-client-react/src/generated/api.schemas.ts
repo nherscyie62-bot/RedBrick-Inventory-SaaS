@@ -206,6 +206,27 @@ export interface ProductInput {
   status?: ProductInputStatus;
 }
 
+export type ProductUpdateStatus = typeof ProductUpdateStatus[keyof typeof ProductUpdateStatus];
+
+
+export const ProductUpdateStatus = {
+  active: 'active',
+  inactive: 'inactive',
+} as const;
+
+export interface ProductUpdate {
+  /** @minLength 1 */
+  name: string;
+  category: string;
+  /** @minLength 1 */
+  unit: string;
+  /** @minimum 0 */
+  sellingPrice: number;
+  /** @minimum 0 */
+  reorderLevel: number;
+  status: ProductUpdateStatus;
+}
+
 export interface Warehouse {
   id: string;
   code: string;
