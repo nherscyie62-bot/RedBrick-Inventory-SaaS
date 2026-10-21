@@ -64,9 +64,11 @@ import {
   useCreateProduct,
   useCreateWarehouse,
   useCreateInvoice,
+  useDeleteWarehouse,
   useUpdateCustomer,
   useUpdateInvoiceDraft,
   useUpdateProduct,
+  useUpdateWarehouse,
   useDeleteProduct,
   useGetDashboardActivity,
   useGetDashboardSummary,
@@ -83,6 +85,7 @@ import {
   useListWarehouses,
   usePostInvoice,
   useUpdateTenantSettings,
+  type Warehouse,
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
@@ -1039,11 +1042,173 @@ function ProductsPage() {
 function WarehousesPage() {
   const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
   const create = useCreateWarehouse();
+  const update = useUpdateWarehouse();
+  const archive = useDeleteWarehouse();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ code: '', name: '', location: '', supervisor: '', isDefault: false });
-  const submit = (event: FormEvent) => { event.preventDefault(); create.mutate({ data: form }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListWarehousesQueryKey() }); setOpen(false); setForm({ code: '', name: '', location: '', supervisor: '', isDefault: false }); } }); };
-  return <div className="rb-enter"><PageHeader eyebrow="Manage / physical network" title="Warehouses" description="Know every place your goods live, with ownership and value close at hand." action={<Button onClick={() => setOpen(true)} data-testid="button-create-warehouse"><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>} />{warehouses.isError ? <QueryError /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{warehouses.isLoading && [1, 2, 3].map((item) => <div key={item} className="rounded-xl border border-border bg-card p-5"><Skeleton className="h-4 w-1/2" /><Skeleton className="mt-4 h-8 w-2/5" /><Skeleton className="mt-5 h-3 w-full" /></div>)}{!warehouses.isLoading && warehouses.data?.map((warehouse) => <div key={warehouse.id} className="group rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm" data-testid={`card-warehouse-${warehouse.id}`}><div className="flex items-start justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-secondary-foreground"><WarehouseIcon className="h-5 w-5" /></div><div className="flex items-center gap-2">{warehouse.isDefault && <span className="rounded-full bg-[#f6b24c]/15 px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-[#9a651f]">Default</span>}<StatusPill status={warehouse.active ? 'active' : 'inactive'} /></div></div><div className="mt-5 font-mono text-[10px] text-primary">{warehouse.code}</div><h2 className="mt-1 text-lg font-extrabold tracking-[-0.04em]">{warehouse.name}</h2><div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><Truck className="h-3 w-3" />{warehouse.location || 'Location not set'}</div><div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-4"><div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Stock value</div><div className="mt-1 font-mono text-sm font-medium">{formatMoney(warehouse.stockValue)}</div></div><div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Supervisor</div><div className="mt-1 truncate text-[11px] font-semibold">{warehouse.supervisor || 'Unassigned'}</div></div></div></div>)}{!warehouses.isLoading && (warehouses.data?.length ?? 0) === 0 && <div className="md:col-span-2 xl:col-span-3"><EmptyState icon={WarehouseIcon} title="No warehouses yet" description="Add a warehouse to start separating stock by location." action={<Button onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>} /></div>}</div>}{open && <Modal title="Add warehouse" description="Create a physical stock location for your workspace." onClose={() => setOpen(false)}><form onSubmit={submit} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><Field label="Warehouse code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="WH-01" /><Field label="Warehouse name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="East yard" /></div><Field label="Location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="14 Foundry Road" /><Field label="Supervisor" value={form.supervisor} onChange={(event) => setForm({ ...form, supervisor: event.target.value })} placeholder="Avery Cole" /><label className="flex items-center gap-2 text-[12px] font-semibold"><input type="checkbox" checked={form.isDefault} onChange={(event) => setForm({ ...form, isDefault: event.target.checked })} className="h-4 w-4 accent-primary" /> Make this the default warehouse</label>{create.isError && <QueryError message="Warehouse could not be created. Check the details and try again." />}<div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" disabled={create.isPending || !form.code || !form.name} data-testid="button-save-warehouse">{create.isPending ? 'Saving…' : 'Save warehouse'}</Button></div></form></Modal>}</div>;
+  const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Warehouse | null>(null);
+  const [form, setForm] = useState({ code: '', name: '', location: '', supervisor: '', isDefault: false, active: true });
+  const busy = create.isPending || update.isPending;
+  const invalidateWarehouses = () => {
+    void queryClient.invalidateQueries({ queryKey: getListWarehousesQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetInventorySummaryQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetTenantContextQueryKey() });
+  };
+  const resetForm = () => {
+    setOpen(false);
+    setEditingWarehouse(null);
+    setForm({ code: '', name: '', location: '', supervisor: '', isDefault: false, active: true });
+  };
+  const openCreate = () => {
+    setEditingWarehouse(null);
+    setForm({ code: '', name: '', location: '', supervisor: '', isDefault: false, active: true });
+    setOpen(true);
+  };
+  const openEdit = (warehouse: Warehouse) => {
+    setEditingWarehouse(warehouse);
+    setForm({
+      code: warehouse.code,
+      name: warehouse.name,
+      location: warehouse.location,
+      supervisor: warehouse.supervisor,
+      isDefault: warehouse.isDefault,
+      active: warehouse.active,
+    });
+    setOpen(true);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const data = {
+      code: form.code.trim(),
+      name: form.name.trim(),
+      location: form.location.trim(),
+      supervisor: form.supervisor.trim(),
+      isDefault: form.isDefault,
+      active: form.active,
+    };
+    if (editingWarehouse) {
+      update.mutate({ warehouseId: editingWarehouse.id, data }, { onSuccess: () => { invalidateWarehouses(); resetForm(); } });
+      return;
+    }
+    create.mutate({
+      data: { code: data.code, name: data.name, location: data.location, supervisor: data.supervisor, isDefault: data.isDefault },
+    }, { onSuccess: () => { invalidateWarehouses(); resetForm(); } });
+  };
+  const confirmDelete = () => {
+    if (!deleteTarget) return;
+    archive.mutate({ warehouseId: deleteTarget.id }, {
+      onSuccess: () => {
+        invalidateWarehouses();
+        setDeleteTarget(null);
+      },
+    });
+  };
+
+  return (
+    <div className="rb-enter">
+      <PageHeader
+        eyebrow="Manage / physical network"
+        title="Warehouses"
+        description="Know every place your goods live, with ownership and value close at hand."
+        action={<Button onClick={openCreate} data-testid="button-create-warehouse"><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>}
+      />
+      {warehouses.isError ? <QueryError /> : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {warehouses.isLoading && [1, 2, 3].map((item) => (
+            <div key={item} className="rounded-xl border border-border bg-card p-5">
+              <Skeleton className="h-4 w-1/2" /><Skeleton className="mt-4 h-8 w-2/5" /><Skeleton className="mt-5 h-3 w-full" />
+            </div>
+          ))}
+          {!warehouses.isLoading && warehouses.data?.map((warehouse) => (
+            <div key={warehouse.id} className="group rounded-xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm" data-testid={`card-warehouse-${warehouse.id}`}>
+              <div className="flex items-start justify-between">
+                <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-secondary-foreground"><WarehouseIcon className="h-5 w-5" /></div>
+                <div className="flex items-center gap-2">
+                  {warehouse.isDefault && <span className="rounded-full bg-[#f6b24c]/15 px-2 py-1 font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-[#9a651f]">Default</span>}
+                  <StatusPill status={warehouse.active ? 'active' : 'inactive'} />
+                </div>
+              </div>
+              <div className="mt-5 font-mono text-[10px] text-primary">{warehouse.code}</div>
+              <h2 className="mt-1 text-lg font-extrabold tracking-[-0.04em]">{warehouse.name}</h2>
+              <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground"><Truck className="h-3 w-3" />{warehouse.location || 'Location not set'}</div>
+              <div className="mt-6 grid grid-cols-2 gap-3 border-t border-border pt-4">
+                <div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Stock value</div><div className="mt-1 font-mono text-sm font-medium">{formatMoney(warehouse.stockValue)}</div></div>
+                <div><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Supervisor</div><div className="mt-1 truncate text-[11px] font-semibold">{warehouse.supervisor || 'Unassigned'}</div></div>
+              </div>
+              <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
+                <Button variant="secondary" onClick={() => openEdit(warehouse)} data-testid={`button-edit-warehouse-${warehouse.id}`}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                {warehouse.active && <Button variant="danger" onClick={() => setDeleteTarget(warehouse)} data-testid={`button-delete-warehouse-${warehouse.id}`}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>}
+              </div>
+            </div>
+          ))}
+          {!warehouses.isLoading && (warehouses.data?.length ?? 0) === 0 && (
+            <div className="md:col-span-2 xl:col-span-3">
+              <EmptyState icon={WarehouseIcon} title="No warehouses yet" description="Add a warehouse to start separating stock by location." action={<Button onClick={openCreate}><Plus className="h-3.5 w-3.5" /> Add warehouse</Button>} />
+            </div>
+          )}
+        </div>
+      )}
+      {open && (
+        <Modal
+          title={editingWarehouse ? 'Edit warehouse' : 'Add warehouse'}
+          description={editingWarehouse ? 'Update its details or change whether it can be used for new operations.' : 'Create a physical stock location for your workspace.'}
+          onClose={resetForm}
+        >
+          <form onSubmit={submit} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Warehouse code" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} placeholder="WH-01" />
+              <Field label="Warehouse name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="East yard" />
+            </div>
+            <Field label="Location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="14 Foundry Road" />
+            <Field label="Supervisor" value={form.supervisor} onChange={(event) => setForm({ ...form, supervisor: event.target.value })} placeholder="Avery Cole" />
+            <label className="flex items-center gap-2 text-[12px] font-semibold">
+              <input type="checkbox" checked={form.isDefault} disabled={!form.active} onChange={(event) => setForm({ ...form, isDefault: event.target.checked })} className="h-4 w-4 accent-primary" />
+              Make this the default warehouse {!form.active && <span className="font-normal text-muted-foreground">(activate it first)</span>}
+            </label>
+            {editingWarehouse && (
+              <label className="flex items-center gap-2 text-[12px] font-semibold">
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(event) => setForm((current) => ({ ...current, active: event.target.checked, isDefault: event.target.checked ? current.isDefault : false }))}
+                  className="h-4 w-4 accent-primary"
+                />
+                Active — available for new operations
+              </label>
+            )}
+            {(create.isError || update.isError) && <QueryError message={editingWarehouse ? 'Warehouse changes could not be saved. Check the details and try again.' : 'Warehouse could not be created. Check the details and try again.'} />}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={resetForm} disabled={busy}>Cancel</Button>
+              <Button type="submit" disabled={busy || !form.code.trim() || !form.name.trim()} data-testid="button-save-warehouse">
+                {busy ? (editingWarehouse ? 'Saving…' : 'Creating…') : (editingWarehouse ? 'Save changes' : 'Save warehouse')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {deleteTarget && (
+        <Modal
+          title="Delete warehouse?"
+          description={`${deleteTarget.name} will be archived rather than permanently erased. Its existing stock, invoices, and movement history will be kept.`}
+          onClose={() => !archive.isPending && setDeleteTarget(null)}
+        >
+          <div className="space-y-4">
+            <div className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-3 text-[11px] leading-5 text-amber-950">
+              It will no longer be available for new invoices, stock movements, write-offs, or promotions. You can reactivate it later by editing the warehouse.
+            </div>
+            {archive.isError && <QueryError message="Warehouse could not be archived. Refresh the list and try again." />}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setDeleteTarget(null)} disabled={archive.isPending}>Cancel</Button>
+              <Button variant="danger" onClick={confirmDelete} disabled={archive.isPending} data-testid="button-confirm-delete-warehouse">
+                {archive.isPending ? 'Deleting…' : 'Delete warehouse'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
 }
 
 function EmptyState({ icon: Icon, title, description, action }: { icon: typeof Package; title: string; description: string; action?: ReactNode }) {
@@ -1250,7 +1415,7 @@ function InventoryPage() {
         </>
       )}
       {movementOpen && <Modal title="Record stock movement" description="Add a traceable entry to the inventory ledger. Quantity must be positive." onClose={resetMovement}><form onSubmit={submitMovement} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm((current) => ({ ...current, productId: value, unitCost: value ? String(suggestedUnitCost(value, current.warehouseId) ?? '') : '' }))} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm((current) => { const cost = current.productId ? suggestedUnitCost(current.productId, value) : undefined; return { ...current, warehouseId: value, ...(cost !== undefined ? { unitCost: String(cost) } : {}) }; })} options={warehouseRows.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm((current) => ({ ...current, productId: value, unitCost: value ? String(suggestedUnitCost(value, current.warehouseId) ?? '') : '' }))} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm((current) => { const cost = current.productId ? suggestedUnitCost(current.productId, value) : undefined; return { ...current, warehouseId: value, ...(cost !== undefined ? { unitCost: String(cost) } : {}) }; })} options={warehouseRows.filter((warehouse) => warehouse.active).map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-3">
           <SelectField label="Movement type" value={form.movementType} onChange={(value) => setForm({ ...form, movementType: value })} options={[{ value: 'opening', label: 'Opening balance' }, { value: 'stock_in', label: 'Stock in' }, { value: 'stock_out', label: 'Stock out' }, { value: 'adjustment', label: 'Adjustment (increase)' }]} required testId="select-movement-type" />
           <Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" />
@@ -1451,7 +1616,7 @@ function InvoicesPage() {
         {editingInvoiceId && !editInvoiceReady && !editLoadError && <div role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground">Loading the latest draft details…</div>}
         {editingInvoiceId && editLoadError && <QueryError message={editLoadError} />}
         <fieldset disabled={!editInvoiceReady} className="min-w-0 space-y-4 border-0 p-0 disabled:opacity-60">
-        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Customer" value={form.customerId} onChange={(value) => setForm({ ...form, customerId: value })} options={customers.data?.map((customer) => ({ value: customer.id, label: `${customer.code} · ${customer.name}` })) ?? []} placeholder="Choose customer" required testId="select-invoice-customer" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouses.data?.filter((warehouse) => warehouse.active || warehouse.id === form.warehouseId).map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}${warehouse.active ? '' : ' · inactive — select an active warehouse'}` })) ?? []} placeholder="Choose warehouse" required testId="select-invoice-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Issue date" type="date" required value={form.issueDate} onChange={(event) => setForm({ ...form, issueDate: event.target.value })} data-testid="input-invoice-issue-date" /><Field label="Due date" type="date" required value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} data-testid="input-invoice-due-date" /></div>
         <div className="rounded-xl border border-border">
           <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-2.5"><span className="font-mono text-[9px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Invoice lines</span><button type="button" onClick={() => setForm({ ...form, lines: [...form.lines, { productId: '', quantity: '1', unitPrice: '' }] })} className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline" data-testid="button-add-invoice-line"><Plus className="h-3 w-3" /> Add line</button></div>

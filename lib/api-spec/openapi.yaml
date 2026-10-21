@@ -306,6 +306,57 @@ paths:
               schema:
                 $ref: "#/components/schemas/Warehouse"
 
+  /warehouses/{warehouseId}:
+    patch:
+      operationId: updateWarehouse
+      tags: [warehouses]
+      summary: Update warehouse details
+      parameters:
+        - name: warehouseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarehouseUpdate"
+      responses:
+        "200":
+          description: Updated warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+        "400":
+          description: Invalid warehouse details
+        "404":
+          description: Warehouse not found
+    delete:
+      operationId: deleteWarehouse
+      tags: [warehouses]
+      summary: Archive a warehouse
+      description: Marks a warehouse inactive while preserving its stock, invoices, and inventory history.
+      parameters:
+        - name: warehouseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Archived warehouse; stock and transaction history are preserved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Warehouse"
+        "404":
+          description: Warehouse not found
+
   /inventory/summary:
     get:
       operationId: getInventorySummary
@@ -1191,6 +1242,25 @@ components:
         isDefault:
           type: boolean
       required: [code, name, location, supervisor]
+
+    WarehouseUpdate:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        location:
+          type: string
+        supervisor:
+          type: string
+        active:
+          type: boolean
+        isDefault:
+          type: boolean
+      required: [code, name, location, supervisor, active, isDefault]
 
     InventoryProduct:
       type: object

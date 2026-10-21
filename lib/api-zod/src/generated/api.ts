@@ -599,6 +599,58 @@ export const CreateWarehouseResponse = zod.object({
 
 
 /**
+ * @summary Update warehouse details
+ */
+export const UpdateWarehouseParams = zod.object({
+  "warehouseId": zod.coerce.string().uuid()
+})
+
+
+
+
+
+export const UpdateWarehouseBody = zod.object({
+  "code": zod.string().min(1),
+  "name": zod.string().min(1),
+  "location": zod.string(),
+  "supervisor": zod.string(),
+  "active": zod.boolean(),
+  "isDefault": zod.boolean()
+})
+
+export const UpdateWarehouseResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "location": zod.string(),
+  "supervisor": zod.string(),
+  "stockValue": zod.number(),
+  "active": zod.boolean(),
+  "isDefault": zod.boolean()
+})
+
+
+/**
+ * Marks a warehouse inactive while preserving its stock, invoices, and inventory history.
+ * @summary Archive a warehouse
+ */
+export const DeleteWarehouseParams = zod.object({
+  "warehouseId": zod.coerce.string().uuid()
+})
+
+export const DeleteWarehouseResponse = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "location": zod.string(),
+  "supervisor": zod.string(),
+  "stockValue": zod.number(),
+  "active": zod.boolean(),
+  "isDefault": zod.boolean()
+})
+
+
+/**
  * @summary Get inventory overview
  */
 export const GetInventorySummaryResponse = zod.object({

@@ -182,6 +182,9 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
     if (!product || !warehouse) {
       return { error: "Product or warehouse not found", status: 404 as const };
     }
+    if (!warehouse.active) {
+      return { error: "This warehouse is inactive. Reactivate it before recording stock movements.", status: 409 as const };
+    }
 
     const signedQuantity =
       Number(input.quantity) * movementSign(input.movementType);

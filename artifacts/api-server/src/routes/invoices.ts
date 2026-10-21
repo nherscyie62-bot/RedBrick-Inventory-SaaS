@@ -162,6 +162,10 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Customer or warehouse not found" });
     return;
   }
+  if (!warehouse[0].active) {
+    res.status(409).json({ error: "Choose an active warehouse for the invoice draft" });
+    return;
+  }
 
   const products = await Promise.all(
     input.lines.map((line) =>
@@ -354,6 +358,10 @@ router.post("/invoices", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Customer or warehouse not found" });
     return;
   }
+  if (!warehouse[0].active) {
+    res.status(409).json({ error: "Choose an active warehouse for the invoice" });
+    return;
+  }
 
   const products = await Promise.all(
     input.lines.map((line) =>
@@ -472,7 +480,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
       .limit(1);
     const [warehouse] = await tx
-      .select({ name: warehousesTable.name })
+      .select({ name: warehousesTable.name, active: warehousesTable.active })
       .from(warehousesTable)
       .where(
         and(
@@ -481,6 +489,8 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         ),
       )
       .limit(1);
+    if (!warehouse) return { error: "Invoice warehouse not found", status: 409 as const };
+    if (!warehouse.active) return { error: "Reactivate the invoice warehouse before posting this draft", status: 409 as const };
 
     const requiredByProduct = new Map<string, bigint>();
     for (const line of lines) {

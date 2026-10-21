@@ -249,6 +249,17 @@ export interface WarehouseInput {
   isDefault?: boolean;
 }
 
+export interface WarehouseUpdate {
+  /** @minLength 1 */
+  code: string;
+  /** @minLength 1 */
+  name: string;
+  location: string;
+  supervisor: string;
+  active: boolean;
+  isDefault: boolean;
+}
+
 export interface InventoryProduct {
   id: string;
   sku: string;

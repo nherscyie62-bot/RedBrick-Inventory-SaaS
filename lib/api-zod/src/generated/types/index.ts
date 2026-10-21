@@ -107,6 +107,7 @@ export * from './uploadUrlRequestContentType';
 export * from './uploadUrlResponse';
 export * from './warehouse';
 export * from './warehouseInput';
+export * from './warehouseUpdate';
 export * from './writeoff';
 export * from './writeoffApprovalInput';
 export * from './writeoffAttachment';
