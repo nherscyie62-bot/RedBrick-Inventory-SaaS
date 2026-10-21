@@ -54,6 +54,7 @@ import {
   getGetTenantSettingsQueryKey,
   getHealthCheckQueryKey,
   getListCustomersQueryKey,
+  getListInventoryBalancesQueryKey,
   getListInventoryMovementsQueryKey,
   getListInvoicesQueryKey,
   getListProductsQueryKey,
@@ -74,6 +75,7 @@ import {
   useGetTenantSettings,
   useHealthCheck,
   useGetInventorySummary,
+  useListInventoryBalances,
   useListInventoryMovements,
   useListInvoices,
   useListCustomers,
@@ -1102,6 +1104,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function InventoryPage() {
   const summary = useGetInventorySummary({ query: { queryKey: getGetInventorySummaryQueryKey() } });
+  const balances = useListInventoryBalances({ query: { queryKey: getListInventoryBalancesQueryKey() } });
   const movements = useListInventoryMovements({ query: { queryKey: getListInventoryMovementsQueryKey() } });
   const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
@@ -1115,6 +1118,27 @@ function InventoryPage() {
   const [form, setForm] = useState({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
   const productRows = summary.data?.products ?? products.data ?? [];
   const warehouseRows = summary.data?.warehouses ?? warehouses.data ?? [];
+  const suggestedUnitCost = (productId: string, warehouseId: string) => {
+    const productBalances = (balances.data ?? []).filter((balance) => balance.productId === productId);
+    const warehouseBalance = warehouseId
+      ? productBalances.find((balance) => balance.warehouseId === warehouseId)
+      : undefined;
+    if (warehouseBalance && warehouseBalance.averageCost > 0) return warehouseBalance.averageCost;
+
+    const lastMovement = movements.data?.find((movement) =>
+      movement.productId === productId &&
+      (!warehouseId || movement.warehouseId === warehouseId) &&
+      movement.unitCost > 0,
+    );
+    if (lastMovement) return lastMovement.unitCost;
+
+    if (warehouseId) return undefined;
+    const costedBalances = productBalances.filter((balance) => balance.quantity > 0 && balance.averageCost > 0);
+    const quantity = costedBalances.reduce((sum, balance) => sum + balance.quantity, 0);
+    return quantity > 0
+      ? costedBalances.reduce((sum, balance) => sum + balance.quantity * balance.averageCost, 0) / quantity
+      : undefined;
+  };
   const filteredProducts = useMemo(
     () => productRows.filter((product) => `${product.sku} ${product.name}`.toLowerCase().includes(search.toLowerCase())),
     [productRows, search],
@@ -1214,11 +1238,11 @@ function InventoryPage() {
         </>
       )}
       {movementOpen && <Modal title="Record stock movement" description="Add a traceable entry to the inventory ledger. Quantity must be positive." onClose={resetMovement}><form onSubmit={submitMovement} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm({ ...form, productId: value })} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm({ ...form, warehouseId: value })} options={warehouseRows.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><SelectField label="Product" value={form.productId} onChange={(value) => setForm((current) => ({ ...current, productId: value, unitCost: value ? String(suggestedUnitCost(value, current.warehouseId) ?? '') : '' }))} options={products.data?.map((product) => ({ value: product.id, label: `${product.sku} · ${product.name}` })) ?? []} placeholder="Choose product" required testId="select-movement-product" /><SelectField label="Warehouse" value={form.warehouseId} onChange={(value) => setForm((current) => { const cost = current.productId ? suggestedUnitCost(current.productId, value) : undefined; return { ...current, warehouseId: value, ...(cost !== undefined ? { unitCost: String(cost) } : {}) }; })} options={warehouseRows.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} placeholder="Choose warehouse" required testId="select-movement-warehouse" /></div>
         <div className="grid gap-4 sm:grid-cols-3">
           <SelectField label="Movement type" value={form.movementType} onChange={(value) => setForm({ ...form, movementType: value })} options={[{ value: 'opening', label: 'Opening balance' }, { value: 'stock_in', label: 'Stock in' }, { value: 'stock_out', label: 'Stock out' }, { value: 'adjustment', label: 'Adjustment (increase)' }]} required testId="select-movement-type" />
           <Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" />
-          <Field label="Unit cost (GHS)" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" />
+          <div><Field label="Unit cost (GHS)" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Prefilled from this product’s average or latest recorded cost. You can change it for this movement.</p></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2"><Field label="Reference" required value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} placeholder="PO-2048" data-testid="input-movement-reference" /><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
         {create.isError && <QueryError message="Movement could not be recorded. Check stock rules and try again." />}
