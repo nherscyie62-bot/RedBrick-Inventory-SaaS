@@ -569,6 +569,83 @@ paths:
               schema:
                 $ref: "#/components/schemas/CustomerStatement"
 
+  /credit-notes:
+    get:
+      operationId: listCreditNotes
+      tags: [invoices]
+      summary: List credit notes
+      parameters:
+        - name: customerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Credit notes with invoice applications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CreditNote"
+    post:
+      operationId: createCreditNote
+      tags: [invoices]
+      summary: Post a credit note to invoices or a customer account
+      description: Creates an auditable credit note. Invoice applications reduce those invoice balances; account-level credits reduce the carried-forward customer balance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditNoteInput"
+      responses:
+        "201":
+          description: Posted credit note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditNote"
+        "400":
+          description: Invalid credit note details
+        "404":
+          description: Customer or invoice not found
+        "409":
+          description: Credit exceeds the available invoice or account balance
+
+  /credit-notes/{creditNoteId}/reverse:
+    post:
+      operationId: reverseCreditNote
+      tags: [invoices]
+      summary: Reverse a posted credit note
+      parameters:
+        - name: creditNoteId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditNoteReversalInput"
+      responses:
+        "200":
+          description: Reversed credit note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditNote"
+        "400":
+          description: A reversal reason is required
+        "404":
+          description: Credit note not found
+        "409":
+          description: Credit note has already been reversed
+
   /invoices/{invoiceId}/post:
     post:
       operationId: postInvoice
@@ -1031,7 +1108,7 @@ components:
           type: string
         type:
           type: string
-          enum: [invoice, payment, stock, return, writeoff, writeoff.reversal, promotion, promotion.reversal, setting]
+          enum: [invoice, payment, stock, return, writeoff, writeoff.reversal, promotion, promotion.reversal, credit_note, credit_note.reversal, setting]
         title:
           type: string
         description:
@@ -1477,6 +1554,10 @@ components:
         dueDate:
           type: string
           format: date
+        discountAmount:
+          type: number
+          minimum: 0
+          description: Fixed GHS discount applied after line totals and before tax.
         notes:
           type: string
         lines:
@@ -1579,7 +1660,7 @@ components:
           type: string
         type:
           type: string
-          enum: [invoice, payment, return]
+          enum: [invoice, payment, return, credit_note, credit_note_reversal]
         date:
           type: string
         reference:
@@ -1593,6 +1674,70 @@ components:
         balance:
           type: number
       required: [id, type, date, reference, description, debit, credit, balance]
+
+    CreditNoteAllocationInput:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          exclusiveMinimum: 0
+      required: [invoiceId, amount]
+
+    CreditNoteAllocation:
+      type: object
+      properties:
+        invoiceId: { type: string, format: uuid }
+        invoiceNumber: { type: string }
+        amount: { type: number }
+      required: [invoiceId, invoiceNumber, amount]
+
+    CreditNote:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        issueDate: { type: string, format: date }
+        reason: { type: string, enum: [pricing_correction, agreed_allowance, invoice_correction, other] }
+        notes: { type: string }
+        applicationType: { type: string, enum: [invoice, account] }
+        amount: { type: number }
+        status: { type: string, enum: [posted, reversed] }
+        actor: { type: string }
+        createdAt: { type: string, format: date-time }
+        reversedAt: { type: ["string", "null"], format: date-time }
+        reversalReason: { type: string }
+        reversedBy: { type: string }
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/CreditNoteAllocation" }
+      required: [id, number, customerId, customerName, issueDate, reason, notes, applicationType, amount, status, actor, createdAt, reversedAt, reversalReason, reversedBy, allocations]
+
+    CreditNoteInput:
+      type: object
+      properties:
+        customerId: { type: string, format: uuid }
+        issueDate: { type: string, format: date }
+        reason: { type: string, enum: [pricing_correction, agreed_allowance, invoice_correction, other] }
+        notes: { type: string }
+        applicationType: { type: string, enum: [invoice, account] }
+        amount: { type: number, exclusiveMinimum: 0 }
+        allocations:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/CreditNoteAllocationInput" }
+        idempotencyKey: { type: string, format: uuid }
+      required: [customerId, issueDate, reason, notes, applicationType, amount, allocations, idempotencyKey]
+
+    CreditNoteReversalInput:
+      type: object
+      properties:
+        reason: { type: string, minLength: 3 }
+      required: [reason]
 
     CustomerStatement:
       type: object

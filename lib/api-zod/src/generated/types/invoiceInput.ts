@@ -12,6 +12,11 @@ export interface InvoiceInput {
   warehouseId: string;
   issueDate: Date;
   dueDate: Date;
+  /**
+     * Fixed GHS discount applied after line totals and before tax.
+     * @minimum 0
+     */
+  discountAmount?: number;
   notes: string;
   /** @minItems 1 */
   lines: InvoiceLineInput[];

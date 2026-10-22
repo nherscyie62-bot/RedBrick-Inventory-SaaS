@@ -199,6 +199,13 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
     res.status(400).json({ error: (error as Error).message });
     return;
   }
+  let requestedDiscountUnits: bigint | undefined;
+  try {
+    if (input.discountAmount !== undefined) requestedDiscountUnits = toUnits(input.discountAmount);
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+    return;
+  }
 
   const result = await db.transaction(async (tx) => {
     const [invoice] = await tx
@@ -217,10 +224,12 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       return { error: "Only draft invoices can be edited. Posted invoices are locked.", status: 409 as const };
     }
 
-    const totalUnits = toUnits(subtotal) - toUnits(invoice.discountAmount) + toUnits(invoice.taxAmount);
-    if (totalUnits < 0n) {
+    const discountUnits = requestedDiscountUnits ?? toUnits(invoice.discountAmount);
+    if (discountUnits > toUnits(subtotal)) {
       return { error: "Invoice discount cannot exceed the updated subtotal", status: 400 as const };
     }
+    const discountAmount = unitsNumber(discountUnits);
+    const totalUnits = toUnits(subtotal) - discountUnits + toUnits(invoice.taxAmount);
     const total = unitsNumber(totalUnits);
     const previousLines = await tx
       .select({
@@ -249,6 +258,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
         issueDate,
         dueDate,
         subtotal,
+        discountAmount,
         total,
         notes: input.notes,
         updatedAt: new Date(),
@@ -277,6 +287,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
         subtotal: invoice.subtotal,
+        discountAmount: invoice.discountAmount,
         total: invoice.total,
         notes: invoice.notes,
         lines: previousLines,
@@ -287,6 +298,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
         issueDate,
         dueDate,
         subtotal,
+        discountAmount,
         total,
         notes: input.notes,
         lines: lines.map(({ productId, quantity, unitPrice, lineTotal }) => ({
@@ -397,6 +409,13 @@ router.post("/invoices", async (req, res): Promise<void> => {
   } catch (error) {
     res.status(400).json({ error: (error as Error).message }); return;
   }
+  const discountUnits = toUnits(input.discountAmount ?? 0);
+  if (discountUnits > toUnits(subtotal)) {
+    res.status(400).json({ error: "Invoice discount cannot exceed the subtotal" });
+    return;
+  }
+  const discountAmount = unitsNumber(discountUnits);
+  const total = unitsNumber(toUnits(subtotal) - discountUnits);
 
   const [invoice] = await db.transaction(async (tx) => {
     const [settings] = await tx.select().from(tenantSettingsTable)
@@ -415,7 +434,8 @@ router.post("/invoices", async (req, res): Promise<void> => {
         issueDate,
         dueDate,
         subtotal,
-        total: subtotal,
+        discountAmount,
+        total,
         notes: input.notes,
         createdByProfileId: res.locals.profileId as string | undefined,
       })
@@ -437,7 +457,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       action: "invoice.draft.created",
       entityType: "invoice",
       entityId: created.id,
-      afterValue: { number, customerId: input.customerId, subtotal, total: subtotal },
+      afterValue: { number, customerId: input.customerId, subtotal, discountAmount, total },
     });
     return [created];
   });

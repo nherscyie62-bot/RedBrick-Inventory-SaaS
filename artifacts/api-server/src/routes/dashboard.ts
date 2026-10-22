@@ -47,8 +47,8 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       .select({
         todaySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} = ${today}), 0)::numeric`,
         monthlySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} >= ${monthStartDate}), 0)::numeric`,
-        outstanding: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid')), 0)::numeric`,
-        overdue: sql<number>`coalesce(sum(${invoicesTable.total} - ${invoicesTable.amountPaid}) filter (where ${invoicesTable.status} in ('issued', 'partially_paid', 'overdue') and ${invoicesTable.dueDate} < ${today}), 0)::numeric`,
+        outstanding: sql<number>`coalesce(sum(greatest(${invoicesTable.total} - ${invoicesTable.amountPaid} - ${invoicesTable.creditedAmount}, 0)) filter (where ${invoicesTable.status} in ('issued', 'partially_paid', 'overdue')), 0)::numeric`,
+        overdue: sql<number>`coalesce(sum(greatest(${invoicesTable.total} - ${invoicesTable.amountPaid} - ${invoicesTable.creditedAmount}, 0)) filter (where ${invoicesTable.status} in ('issued', 'partially_paid', 'overdue') and ${invoicesTable.dueDate} < ${today}), 0)::numeric`,
       })
       .from(invoicesTable)
       .where(

@@ -1,7 +1,15 @@
 import { Router, type IRouter } from "express";
 import { and, eq, sql } from "drizzle-orm";
 import { GetCustomerStatementQueryParams, GetCustomerStatementResponse } from "@workspace/api-zod";
-import { customerReturnsTable, customersTable, db, invoicesTable, paymentsTable } from "@workspace/db";
+import {
+  creditNoteApplicationsTable,
+  creditNotesTable,
+  customerReturnsTable,
+  customersTable,
+  db,
+  invoicesTable,
+  paymentsTable,
+} from "@workspace/db";
 import { REDBRICK_CURRENCY, REDBRICK_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsNumber, validCalendarDate } from "../lib/money";
 
@@ -34,6 +42,37 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
       eq(customerReturnsTable.tenantId, REDBRICK_TENANT_ID),
       eq(customerReturnsTable.customerId, customerId), eq(customerReturnsTable.status, "posted"),
     ));
+    const creditNotes = await tx.select({
+      id: creditNotesTable.id,
+      number: creditNotesTable.number,
+      issueDate: creditNotesTable.issueDate,
+      createdAt: creditNotesTable.createdAt,
+      reason: creditNotesTable.reason,
+      applicationType: creditNotesTable.applicationType,
+      amount: creditNotesTable.amount,
+      status: creditNotesTable.status,
+      reversedAt: creditNotesTable.reversedAt,
+      reversalReason: creditNotesTable.reversalReason,
+    }).from(creditNotesTable).where(and(
+      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.customerId, customerId),
+    ));
+    const creditNoteInvoiceRows = await tx.select({
+      creditNoteId: creditNoteApplicationsTable.creditNoteId,
+      invoiceNumber: invoicesTable.number,
+    }).from(creditNoteApplicationsTable)
+      .innerJoin(creditNotesTable, eq(creditNotesTable.id, creditNoteApplicationsTable.creditNoteId))
+      .innerJoin(invoicesTable, eq(invoicesTable.id, creditNoteApplicationsTable.invoiceId))
+      .where(and(
+        eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+        eq(creditNotesTable.customerId, customerId),
+      ));
+    const invoicesByCreditNote = new Map<string, string[]>();
+    for (const row of creditNoteInvoiceRows) {
+      const current = invoicesByCreditNote.get(row.creditNoteId) ?? [];
+      current.push(row.invoiceNumber);
+      invoicesByCreditNote.set(row.creditNoteId, current);
+    }
     const ledger = [
       ...invoices.map((row) => ({
         id: row.id, type: "invoice" as const, date: row.issueDate, createdAt: row.createdAt,
@@ -50,6 +89,42 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
         reference: row.number, description: `Invoice return credit · ${row.reason.replaceAll("_", " ")}`,
         debit: 0n, credit: toUnits(row.creditAmount),
       })),
+      ...creditNotes.flatMap((row) => {
+        const linkedInvoices = invoicesByCreditNote.get(row.id) ?? [];
+        const invoiceText = linkedInvoices.length ? ` · applied to ${linkedInvoices.join(", ")}` : "";
+        const entries: Array<{
+          id: string;
+          type: "credit_note" | "credit_note_reversal";
+          date: string;
+          createdAt: Date;
+          reference: string;
+          description: string;
+          debit: bigint;
+          credit: bigint;
+        }> = [{
+          id: row.id,
+          type: "credit_note" as const,
+          date: row.issueDate,
+          createdAt: row.createdAt,
+          reference: row.number,
+          description: `${row.applicationType === "account" ? "Account-level credit" : "Credit note"} · ${row.reason.replaceAll("_", " ")}${invoiceText}`,
+          debit: 0n,
+          credit: toUnits(row.amount),
+        }];
+        if (row.status === "reversed" && row.reversedAt) {
+          entries.push({
+            id: `${row.id}:reversal`,
+            type: "credit_note_reversal",
+            date: row.reversedAt.toISOString().slice(0, 10),
+            createdAt: row.reversedAt,
+            reference: `${row.number}-REV`,
+            description: `Credit note reversal · ${row.reversalReason}`,
+            debit: toUnits(row.amount),
+            credit: 0n,
+          });
+        }
+        return entries;
+      }),
     ].sort((a, b) => a.date.localeCompare(b.date) ||
       a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
     // Reconcile pre-ledger seeded balances instead of inventing historical receipts.

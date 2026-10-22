@@ -21,5 +21,6 @@ export * from "./redbrick";
 export * from "./inventory";
 export * from "./invoices";
 export * from "./payments";
+export * from "./creditNotes";
 export * from "./storageUploads";
 export * from "./exceptions";

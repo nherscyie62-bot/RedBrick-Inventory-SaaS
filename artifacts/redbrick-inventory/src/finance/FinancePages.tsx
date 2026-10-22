@@ -11,17 +11,23 @@ import {
   getGetInvoiceQueryKey,
   getGetTenantContextQueryKey,
   getGetTenantSettingsQueryKey,
+  getListCreditNotesQueryKey,
   getListCustomersQueryKey,
   getListInvoicesQueryKey,
   getListPaymentsQueryKey,
+  useCreateCreditNote,
   useCreatePayment,
   useGetCustomerStatement,
   useGetInvoice,
   useGetTenantContext,
   useGetTenantSettings,
+  useListCreditNotes,
   useListCustomers,
   useListInvoices,
   useListPayments,
+  useReverseCreditNote,
+  type CreditNote,
+  type CreditNoteInput,
   type Customer,
   type CustomerStatement,
   type Invoice,
@@ -81,7 +87,7 @@ export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string
 }
 
 function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoice: Invoice; currency: string; tenant?: TenantContext; settings?: TenantSettings; customer?: { phone: string; email: string } }) {
-  const outstanding = invoice.total - invoice.amountPaid;
+  const outstanding = invoice.outstandingAmount;
   const businessName = settings?.tradingName ?? tenant?.tradingName ?? 'Business';
   const statusLabel = outstanding <= 0 ? 'Paid' : invoice.status.replaceAll('_', ' ');
   const statusTone = invoice.status === 'draft'
@@ -247,6 +253,313 @@ export function PaymentsPage() {
   </div>;
 }
 
+type CreditNoteFormState = {
+  customerId: string;
+  issueDate: string;
+  reason: CreditNoteInput["reason"];
+  applicationType: CreditNoteInput["applicationType"];
+  notes: string;
+  amount: string;
+};
+
+const centsOf = (value: string | number | null | undefined) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+};
+
+const creditReasonLabel = (reason: CreditNote["reason"]) => ({
+  pricing_correction: "Pricing correction",
+  agreed_allowance: "Agreed customer allowance",
+  invoice_correction: "Invoice correction",
+  other: "Other",
+}[reason]);
+
+export function CreditNotesPage() {
+  const queryClient = useQueryClient();
+  const [customerFilter, setCustomerFilter] = useState("");
+  const listParams = customerFilter ? { customerId: customerFilter } : undefined;
+  const creditNotesQuery = useListCreditNotes(listParams, {
+    query: { queryKey: getListCreditNotesQueryKey(listParams) },
+  });
+  const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const invoicesQuery = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
+  const createCreditNote = useCreateCreditNote();
+  const reverseCreditNote = useReverseCreditNote();
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<CreditNoteFormState>({
+    customerId: "",
+    issueDate: today(),
+    reason: "pricing_correction",
+    applicationType: "invoice",
+    notes: "",
+    amount: "",
+  });
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+  const [printNote, setPrintNote] = useState<CreditNote | null>(null);
+  const [reverseTarget, setReverseTarget] = useState<CreditNote | null>(null);
+  const [reverseReason, setReverseReason] = useState("");
+  const requestKeyRef = useRef<{ signature: string; key: string } | null>(null);
+  const currency = "GHS";
+
+  const selectedCustomer = customersQuery.data?.find((customer) => customer.id === form.customerId);
+  const openInvoices = useMemo(() => (invoicesQuery.data ?? []).filter((invoice) =>
+    invoice.customerId === form.customerId &&
+    !["draft", "cancelled"].includes(invoice.status) &&
+    invoice.outstandingAmount > 0
+  ), [invoicesQuery.data, form.customerId]);
+  const allocationTotalCents = Object.values(allocations).reduce((sum, value) => sum + centsOf(value), 0);
+  const accountInvoiceBalanceCents = openInvoices.reduce((sum, invoice) => sum + centsOf(invoice.outstandingAmount), 0);
+  const accountAvailableCents = Math.max(
+    0,
+    centsOf(selectedCustomer?.outstandingBalance) - accountInvoiceBalanceCents,
+  );
+  const enteredAmountCents = centsOf(form.amount);
+  const noteAmountCents = form.applicationType === "account" ? enteredAmountCents : allocationTotalCents;
+  const allocationExceedsInvoice = openInvoices.some((invoice) =>
+    centsOf(allocations[invoice.id]) > centsOf(invoice.outstandingAmount)
+  );
+  const accountAmountInvalid = form.applicationType === "account" &&
+    (enteredAmountCents <= 0 || enteredAmountCents > accountAvailableCents);
+  const queriesFailed = customersQuery.isError || invoicesQuery.isError;
+  const formLocked = createCreditNote.isPending;
+
+  const invalidateCreditNoteLedger = () => {
+    void queryClient.invalidateQueries({ predicate: (entry) => {
+      const key = String(entry.queryKey[0] ?? "");
+      return ["/api/credit-notes", "/api/invoices", "/api/customers", "/api/customer-statements", "/api/dashboard/summary", "/api/dashboard/activity"]
+        .some((prefix) => key.startsWith(prefix));
+    } });
+  };
+
+  const openCreateForm = () => {
+    setForm({
+      customerId: customerFilter,
+      issueDate: today(),
+      reason: "pricing_correction",
+      applicationType: "invoice",
+      notes: "",
+      amount: "",
+    });
+    setAllocations({});
+    requestKeyRef.current = null;
+    createCreditNote.reset();
+    setFormOpen(true);
+  };
+
+  const submitCreditNote = (event: FormEvent) => {
+    event.preventDefault();
+    if (
+      createCreditNote.isPending ||
+      queriesFailed ||
+      !form.customerId ||
+      noteAmountCents <= 0 ||
+      allocationExceedsInvoice ||
+      accountAmountInvalid ||
+      (form.applicationType === "invoice" && allocationTotalCents <= 0)
+    ) return;
+    const request: Omit<CreditNoteInput, "idempotencyKey"> = {
+      customerId: form.customerId,
+      issueDate: form.issueDate,
+      reason: form.reason,
+      notes: form.notes.trim(),
+      applicationType: form.applicationType,
+      amount: noteAmountCents / 100,
+      allocations: form.applicationType === "invoice"
+        ? Object.entries(allocations)
+          .filter(([, value]) => centsOf(value) > 0)
+          .map(([invoiceId, value]) => ({ invoiceId, amount: centsOf(value) / 100 }))
+        : [],
+    };
+    const signature = JSON.stringify(request);
+    if (!requestKeyRef.current || requestKeyRef.current.signature !== signature) {
+      requestKeyRef.current = { signature, key: crypto.randomUUID() };
+    }
+    createCreditNote.mutate({ data: { ...request, idempotencyKey: requestKeyRef.current.key } }, {
+      onSuccess: () => {
+        invalidateCreditNoteLedger();
+        setFormOpen(false);
+        setAllocations({});
+      },
+    });
+  };
+
+  const submitReversal = (event: FormEvent) => {
+    event.preventDefault();
+    if (!reverseTarget || reverseReason.trim().length < 3 || reverseCreditNote.isPending) return;
+    reverseCreditNote.mutate({
+      creditNoteId: reverseTarget.id,
+      data: { reason: reverseReason.trim() },
+    }, {
+      onSuccess: () => {
+        invalidateCreditNoteLedger();
+        setReverseTarget(null);
+        setReverseReason("");
+      },
+    });
+  };
+
+  return <>
+    <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-9">
+      <div className="rb-enter mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="font-mono text-[9px] font-bold uppercase tracking-[.2em] text-primary">Invoices · adjustments</div>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-[-.04em]">Credit notes</h1>
+          <p className="mt-1 max-w-2xl text-[12px] text-muted-foreground">Post an auditable credit to an open invoice or to a customer’s carried-forward account balance. Every credit appears on the customer statement.</p>
+        </div>
+        <Button testId="button-create-credit-note" onClick={openCreateForm}><ReceiptText className="h-3.5 w-3.5" /> New credit note</Button>
+      </div>
+
+      <section className={`${cardClass} mb-5 grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center`}>
+        <div className="flex gap-3">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><ReceiptText className="h-4 w-4" /></div>
+          <div>
+            <div className="text-[12px] font-extrabold">Use a credit note for a post-invoice adjustment</div>
+            <p className="mt-1 max-w-3xl text-[10px] leading-4 text-muted-foreground">For a discount agreed before posting, use the invoice discount. Use Returns for goods returned to stock. Credit notes do not record cash or change inventory.</p>
+          </div>
+        </div>
+        <label className="w-full sm:w-[280px]">
+          <span className={labelClass}>Filter by customer</span>
+          <select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)} className={inputClass} data-testid="select-credit-note-customer-filter">
+            <option value="">All customers</option>
+            {customersQuery.data?.map((customer) => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}
+          </select>
+        </label>
+      </section>
+
+      {creditNotesQuery.isError && <div className="mb-4"><ErrorBox error={creditNotesQuery.error} retry={() => void creditNotesQuery.refetch()} /></div>}
+      {(customersQuery.isError || invoicesQuery.isError) && <div className="mb-4"><ErrorBox error={customersQuery.error ?? invoicesQuery.error} retry={() => { void customersQuery.refetch(); void invoicesQuery.refetch(); }} /></div>}
+
+      <section className={cardClass}>
+        <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
+          <div><h2 className="text-sm font-extrabold">Credit note history</h2><p className="mt-1 text-[10px] text-muted-foreground">{creditNotesQuery.data?.length ?? 0} recorded credits · reversed notes remain in the audit trail</p></div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-left text-[11px]">
+            <thead className="bg-muted/30 text-[9px] font-bold uppercase tracking-[.12em] text-muted-foreground"><tr>
+              <th className="px-4 py-3">Credit note</th><th className="px-4 py-3">Customer</th><th className="px-4 py-3">Date</th><th className="px-4 py-3">Applied to</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border">
+              {creditNotesQuery.isLoading && <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">Loading credit notes…</td></tr>}
+              {creditNotesQuery.data?.map((note) => <tr key={note.id} className="transition-colors hover:bg-muted/20">
+                <td className="px-4 py-3.5 font-mono font-bold">{note.number}</td>
+                <td className="px-4 py-3.5"><div className="font-semibold">{note.customerName}</div><div className="mt-0.5 text-[9px] text-muted-foreground">{note.actor}</div></td>
+                <td className="px-4 py-3.5">{dateLabel(note.issueDate)}</td>
+                <td className="max-w-[220px] px-4 py-3.5 text-muted-foreground">{note.applicationType === "account" ? "Customer account (no invoice)" : note.allocations.map((allocation) => allocation.invoiceNumber).join(", ")}</td>
+                <td className="px-4 py-3.5"><div>{creditReasonLabel(note.reason)}</div>{note.notes && <div className="mt-1 max-w-[180px] truncate text-[9px] text-muted-foreground">{note.notes}</div>}</td>
+                <td className="px-4 py-3.5 text-right font-mono font-bold">{money(note.amount, currency)}</td>
+                <td className="px-4 py-3.5"><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${note.status === "posted" ? "bg-emerald-500/10 text-emerald-700" : "bg-muted text-muted-foreground"}`}>{note.status === "posted" ? "Posted" : "Reversed"}</span></td>
+                <td className="px-4 py-3.5"><div className="flex justify-end gap-1.5">
+                  <button type="button" onClick={() => setPrintNote(note)} aria-label={`Print ${note.number}`} title="View / print" className="rounded-lg border border-border p-2 hover:border-primary/30 hover:bg-primary/5 hover:text-primary"><Printer className="h-3.5 w-3.5" /></button>
+                  {note.status === "posted" && <button type="button" onClick={() => { reverseCreditNote.reset(); setReverseReason(""); setReverseTarget(note); }} className="rounded-lg border border-border px-2.5 py-2 text-[9px] font-bold text-destructive hover:bg-destructive/5" data-testid={`button-reverse-${note.number}`}>Reverse</button>}
+                </div></td>
+              </tr>)}
+              {!creditNotesQuery.isLoading && !creditNotesQuery.isError && (creditNotesQuery.data?.length ?? 0) === 0 && <tr><td colSpan={8} className="px-5 py-14 text-center"><div className="text-sm font-extrabold">No credit notes yet</div><p className="mt-1 text-[11px] text-muted-foreground">Posted notes will appear here and in the customer account statement.</p><button onClick={openCreateForm} className="mt-3 text-[11px] font-bold text-primary">Create credit note</button></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    {formOpen && createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/35 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="credit-note-form-title">
+      <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-card p-5 shadow-2xl sm:max-w-2xl sm:rounded-2xl sm:p-6">
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div><div className="font-mono text-[9px] uppercase tracking-[.18em] text-primary">Receivables adjustment</div><h2 id="credit-note-form-title" className="mt-1 text-lg font-extrabold">New credit note</h2><p className="mt-1 text-[11px] text-muted-foreground">Posting changes the customer balance immediately. It cannot be edited; corrections require a reasoned reversal.</p></div>
+          <button type="button" aria-label="Close credit note form" onClick={() => !formLocked && setFormOpen(false)} disabled={formLocked} className="rounded-lg p-2 hover:bg-muted disabled:opacity-40"><X className="h-4 w-4" /></button>
+        </div>
+        {(customersQuery.isError || invoicesQuery.isError) && <div className="mb-4"><ErrorBox error={customersQuery.error ?? invoicesQuery.error} retry={() => { void customersQuery.refetch(); void invoicesQuery.refetch(); }} /></div>}
+        <form onSubmit={submitCreditNote} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label><span className={labelClass}>Customer</span><select required disabled={formLocked || customersQuery.isLoading || customersQuery.isError} className={inputClass} value={form.customerId} onChange={(event) => { setForm((current) => ({ ...current, customerId: event.target.value })); setAllocations({}); requestKeyRef.current = null; }} data-testid="select-credit-note-customer"><option value="">Select customer</option>{customersQuery.data?.map((customer) => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}</select></label>
+            <label><span className={labelClass}>Credit note date</span><input required type="date" disabled={formLocked} className={inputClass} value={form.issueDate} onChange={(event) => setForm((current) => ({ ...current, issueDate: event.target.value }))} data-testid="input-credit-note-date" /></label>
+            <label><span className={labelClass}>Reason</span><select disabled={formLocked} className={inputClass} value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value as CreditNoteInput["reason"] }))} data-testid="select-credit-note-reason"><option value="pricing_correction">Pricing correction</option><option value="agreed_allowance">Agreed customer allowance</option><option value="invoice_correction">Invoice correction</option><option value="other">Other</option></select></label>
+            <label><span className={labelClass}>Apply credit to</span><select disabled={formLocked} className={inputClass} value={form.applicationType} onChange={(event) => { setForm((current) => ({ ...current, applicationType: event.target.value as CreditNoteInput["applicationType"], amount: "" })); setAllocations({}); requestKeyRef.current = null; }} data-testid="select-credit-note-application"><option value="invoice">Open invoice(s)</option><option value="account">Carried-forward account balance</option></select></label>
+          </div>
+          <div className="rounded-lg border border-border bg-muted/20 p-3 text-[10px] leading-4 text-muted-foreground">
+            {form.applicationType === "invoice"
+              ? "Apply this credit to one or more open invoices. Their balances will reduce, and the selected invoices will be shown on the customer statement."
+              : "Use this only for an unlinked carried-forward account balance. It will not change an invoice or stock. Available account balance is shown below."}
+          </div>
+          {form.customerId && form.applicationType === "invoice" && <section className="rounded-lg border border-border">
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-2.5"><div><div className="text-[11px] font-extrabold">Apply to open invoices</div><div className="text-[9px] text-muted-foreground">The credit cannot exceed an invoice’s current balance.</div></div><div className="font-mono text-[10px] font-bold">{money(allocationTotalCents / 100, currency)} allocated</div></div>
+            <div className="max-h-48 divide-y divide-border overflow-y-auto">
+              {openInvoices.map((invoice) => <label key={invoice.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="min-w-0"><span className="block text-[11px] font-bold">{invoice.number}</span><span className="text-[9px] text-muted-foreground">Due {dateLabel(invoice.dueDate)} · open {money(invoice.outstandingAmount, currency)}</span></span>
+                <input aria-label={`Apply credit to ${invoice.number}`} type="number" min="0" max={invoice.outstandingAmount} step="0.01" placeholder="0.00" disabled={formLocked} className="h-9 w-28 rounded-lg border border-input bg-background px-2 text-right font-mono text-[11px]" value={allocations[invoice.id] ?? ""} onChange={(event) => { setAllocations((current) => ({ ...current, [invoice.id]: event.target.value })); requestKeyRef.current = null; }} data-testid={`input-credit-allocation-${invoice.number}`} />
+              </label>)}
+              {openInvoices.length === 0 && <div className="p-4 text-center text-[10px] text-muted-foreground">This customer has no posted invoice with an open balance. Choose the account balance option if the customer has an unlinked balance.</div>}
+            </div>
+          </section>}
+          {form.customerId && form.applicationType === "account" && <section className="rounded-lg border border-border p-3">
+            <div className="flex items-center justify-between gap-3"><div><div className="text-[11px] font-extrabold">Available carried-forward balance</div><div className="mt-1 text-[9px] text-muted-foreground">Customer balance less the open balances on posted invoices.</div></div><div className="font-mono text-[12px] font-extrabold">{money(accountAvailableCents / 100, currency)}</div></div>
+            <label className="mt-3 block"><span className={labelClass}>Credit amount (GH₵)</span><input type="number" min="0.01" max={accountAvailableCents / 100} step="0.01" required disabled={formLocked} className={inputClass} value={form.amount} onChange={(event) => { setForm((current) => ({ ...current, amount: event.target.value })); requestKeyRef.current = null; }} data-testid="input-credit-note-account-amount" /></label>
+            {accountAvailableCents <= 0 && <p className="mt-2 text-[10px] text-destructive">There is no unlinked account balance available for an account-level credit. Apply the credit to an open invoice instead.</p>}
+            {enteredAmountCents > accountAvailableCents && <p className="mt-2 text-[10px] text-destructive">Credit cannot exceed the available carried-forward balance.</p>}
+          </section>}
+          <label><span className={labelClass}>Explanation / internal note</span><textarea rows={2} disabled={formLocked} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] outline-none focus:border-primary" value={form.notes} onChange={(event) => { setForm((current) => ({ ...current, notes: event.target.value })); requestKeyRef.current = null; }} placeholder="Optional details that should appear in the audit trail" data-testid="textarea-credit-note-notes" /></label>
+          <div className="flex items-center justify-between rounded-lg bg-secondary/60 px-3 py-3"><span className="text-[11px] font-bold">Credit note total</span><span className="font-mono text-base font-extrabold">{money(noteAmountCents / 100, currency)}</span></div>
+          {allocationExceedsInvoice && <p className="text-[10px] text-destructive">One or more credit amounts exceed the current invoice balance.</p>}
+          {createCreditNote.isError && <ErrorBox error={createCreditNote.error} />}
+          <div className="flex justify-end gap-2 border-t border-border pt-4"><Button variant="secondary" disabled={formLocked} onClick={() => setFormOpen(false)}>Cancel</Button><Button type="submit" testId="button-submit-credit-note" disabled={formLocked || queriesFailed || customersQuery.isLoading || invoicesQuery.isLoading || !form.customerId || noteAmountCents <= 0 || allocationExceedsInvoice || accountAmountInvalid || (form.applicationType === "invoice" && openInvoices.length === 0)}>{createCreditNote.isPending ? "Posting…" : "Post credit note"}</Button></div>
+        </form>
+      </div>
+    </div>, document.body)}
+
+    {reverseTarget && createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/35 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="reverse-credit-note-title">
+      <form onSubmit={submitReversal} className="w-full rounded-t-2xl border border-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-2xl sm:p-6">
+        <h2 id="reverse-credit-note-title" className="text-lg font-extrabold">Reverse {reverseTarget.number}?</h2>
+        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">This restores GH₵{reverseTarget.amount.toFixed(2)} to {reverseTarget.customerName}’s balance and reverses any invoice allocations. The original credit note stays in history.</p>
+        <label className="mt-4 block"><span className={labelClass}>Reason for reversal</span><textarea required minLength={3} rows={3} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] outline-none focus:border-primary" value={reverseReason} onChange={(event) => setReverseReason(event.target.value)} data-testid="textarea-credit-note-reversal-reason" /></label>
+        {reverseCreditNote.isError && <div className="mt-3"><ErrorBox error={reverseCreditNote.error} /></div>}
+        <div className="mt-4 flex justify-end gap-2"><Button variant="secondary" disabled={reverseCreditNote.isPending} onClick={() => setReverseTarget(null)}>Cancel</Button><Button type="submit" disabled={reverseCreditNote.isPending || reverseReason.trim().length < 3} testId="button-confirm-credit-note-reversal">{reverseCreditNote.isPending ? "Reversing…" : "Confirm reversal"}</Button></div>
+      </form>
+    </div>, document.body)}
+    {printNote && <CreditNoteDocumentModal note={printNote} onClose={() => setPrintNote(null)} />}
+  </>;
+}
+
+function CreditNoteDocumentModal({ note, onClose }: { note: CreditNote; onClose: () => void }) {
+  const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  const businessReady = !!tenantQuery.data && !!settingsQuery.data && !tenantQuery.isError && !settingsQuery.isError && !tenantQuery.isLoading && !settingsQuery.isLoading;
+  return createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/35 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-labelledby="credit-note-document-title" onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+    <div className="max-h-[94dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-background shadow-2xl sm:max-w-4xl sm:rounded-2xl">
+      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background/95 px-5 py-3 print:hidden">
+        <div><div className="text-[10px] font-bold uppercase tracking-[.16em] text-primary">Credit note record</div><div id="credit-note-document-title" className="mt-0.5 text-sm font-extrabold">{note.number}</div></div>
+        <div className="flex gap-2"><Button variant="secondary" onClick={() => window.print()} disabled={!businessReady}><Printer className="h-3.5 w-3.5" /> Print / save PDF</Button><button onClick={onClose} className="rounded-lg p-2 text-muted-foreground hover:bg-muted" aria-label="Close credit note"><X className="h-4 w-4" /></button></div>
+      </div>
+      <div className="min-h-[500px] bg-card p-6 sm:p-10">
+        {(tenantQuery.isError || settingsQuery.isError) && <ErrorBox error={tenantQuery.error ?? settingsQuery.error} />}
+        {!businessReady && !tenantQuery.isError && !settingsQuery.isError && <div className="text-[12px] text-muted-foreground">Loading business details…</div>}
+        {businessReady && <CreditNotePrint note={note} tenant={tenantQuery.data} settings={settingsQuery.data} />}
+      </div>
+    </div>
+    {businessReady && createPortal(<div id="finance-print-root"><CreditNotePrint note={note} tenant={tenantQuery.data} settings={settingsQuery.data} /></div>, document.body)}
+  </div>, document.body);
+}
+
+function CreditNotePrint({ note, tenant, settings }: { note: CreditNote; tenant?: TenantContext; settings?: TenantSettings }) {
+  const businessName = settings?.tradingName ?? tenant?.tradingName ?? "Business";
+  return <article className="mx-auto max-w-[760px] overflow-hidden bg-white text-[#202c39]">
+    <div className="h-2 bg-[#b93634]" />
+    <header className="flex flex-col justify-between gap-6 border-b border-[#e9e4dc] px-7 pb-7 pt-8 sm:flex-row sm:px-10">
+      <div className="min-w-0"><img src={tenant?.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" /><div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">{settings?.address && <p className="whitespace-pre-line">{settings.address}</p>}<p>{[settings?.phone, settings?.email].filter(Boolean).join(" · ")}</p></div></div>
+      <div className="sm:text-right"><div className="font-mono text-[9px] font-medium uppercase tracking-[.24em] text-[#b93634]">Customer credit note</div><div className="mt-2 font-serif text-[29px] leading-none tracking-[-.04em]">{note.number}</div><div className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.12em] ${note.status === "posted" ? "bg-[#edf5ef] text-[#397254]" : "bg-[#f1eeee] text-[#746b6b]"}`}>{note.status}</div></div>
+    </header>
+    <section className="grid gap-3 px-7 py-6 sm:grid-cols-2 sm:px-10">
+      <div className="rounded-xl bg-[#f8f6f2] px-4 py-4"><div className="font-mono text-[9px] uppercase tracking-[.18em] text-[#9a6a62]">Customer</div><h1 className="mt-2 text-[16px] font-extrabold">{note.customerName}</h1></div>
+      <div className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-xl border border-[#ece8e1] px-4 py-4"><div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Issue date</div><div className="mt-1.5 text-[10px] font-semibold">{dateLabel(note.issueDate)}</div></div><div><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Currency</div><div className="mt-1.5 text-[10px] font-semibold">GHS</div></div><div className="col-span-2"><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Reason</div><div className="mt-1.5 text-[10px] font-semibold">{creditReasonLabel(note.reason)}</div></div></div>
+    </section>
+    <section className="px-7 sm:px-10"><div className="mb-3"><p className="font-mono text-[8px] uppercase tracking-[.2em] text-[#9a6a62]">Credit application</p><h2 className="mt-1 text-[13px] font-extrabold">Applied to</h2></div>
+      <div className="overflow-hidden rounded-xl border border-[#ece8e1]">
+        {note.applicationType === "account" ? <div className="flex justify-between gap-3 px-4 py-4 text-[10px]"><span>Customer carried-forward account balance</span><span className="font-mono font-bold">{money(note.amount, "GHS")}</span></div> : note.allocations.map((allocation) => <div key={allocation.invoiceId} className="flex justify-between gap-3 border-b border-[#ece8e1] px-4 py-3 text-[10px] last:border-b-0"><span>Invoice {allocation.invoiceNumber}</span><span className="font-mono font-bold">{money(allocation.amount, "GHS")}</span></div>)}
+      </div>
+      {note.notes && <div className="mt-4 rounded-xl bg-[#f8f6f2] px-4 py-3"><div className="font-mono text-[8px] uppercase tracking-[.14em] text-[#928d84]">Explanation</div><p className="mt-1.5 whitespace-pre-wrap text-[10px] leading-5">{note.notes}</p></div>}
+      {note.status === "reversed" && <div className="mt-4 rounded-xl border border-[#e6d3d3] bg-[#faf3f3] px-4 py-3"><div className="text-[10px] font-bold text-[#a53a37]">Reversed {note.reversedAt ? dateLabel(note.reversedAt) : ""}</div><p className="mt-1 text-[10px] leading-5 text-[#6f5555]">{note.reversalReason}</p></div>}
+    </section>
+    <section className="px-7 pb-8 pt-5 sm:px-10"><div className="ml-auto max-w-[300px] border-t border-[#e9e4dc] pt-3"><div className="flex justify-between text-[11px] font-extrabold"><span>Total credit</span><span className="font-mono">{money(note.amount, "GHS")}</span></div></div><div className="mt-7 border-t border-[#e9e4dc] pt-4 text-center text-[9px] leading-4 text-[#8e8b84]">This document records an account credit. It is not a cash receipt and does not represent goods returned.</div></section>
+  </article>;
+}
+
 function PaymentReceiptModal({ payment, customer, tenant, settings, loading, error, retry, onClose }: {
   payment: Payment;
   customer?: Customer;
@@ -404,7 +717,7 @@ function PaymentForm({ customers, invoices, currency, initialCustomerId, loading
   const [form, setForm] = useState({ customerId: initialCustomerId, paymentDate: today(), amount: '', method: 'cash' as PaymentInput['method'], reference: '', notes: '' });
   const [allocations, setAllocations] = useState<Record<string, string>>({});
   const keyRef = useRef<{ signature: string; key: string } | null>(null);
-  const posted = useMemo(() => invoices.filter((invoice) => invoice.customerId === form.customerId && !['draft', 'cancelled'].includes(invoice.status) && Math.round((invoice.total - invoice.amountPaid) * 100) > 0), [invoices, form.customerId]);
+  const posted = useMemo(() => invoices.filter((invoice) => invoice.customerId === form.customerId && !['draft', 'cancelled'].includes(invoice.status) && Math.round(invoice.outstandingAmount * 100) > 0), [invoices, form.customerId]);
   const allocationTotalCents = Object.values(allocations).reduce((sum, value) => sum + Math.round((Number(value) || 0) * 100), 0);
   const allocationTotal = allocationTotalCents / 100;
   const amountCents = Math.round((Number(form.amount) || 0) * 100);
@@ -428,7 +741,7 @@ function PaymentForm({ customers, invoices, currency, initialCustomerId, loading
       {Boolean(customerError) && <ErrorBox error={customerError} retry={retryCustomers} />}
       {Boolean(invoiceError) && <ErrorBox error={invoiceError} retry={retryInvoices} />}
       <div className="grid gap-4 sm:grid-cols-2"><label><span className={labelClass}>Customer</span><select disabled={locked || queryFailed} data-testid="select-payment-customer" required className={inputClass} value={form.customerId} onChange={(event) => { patch({ ...form, customerId: event.target.value }); setAllocations({}); }}><option value="">Select account</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}</select></label><label><span className={labelClass}>Receipt amount ({currency})</span><input disabled={locked || queryFailed} data-testid="input-payment-amount" required min="0.01" step="0.01" type="number" className={inputClass} value={form.amount} onChange={(event) => patch({ ...form, amount: event.target.value })} /></label><label><span className={labelClass}>Payment date</span><input disabled={locked || queryFailed} data-testid="input-payment-date" required type="date" className={inputClass} value={form.paymentDate} onChange={(event) => patch({ ...form, paymentDate: event.target.value })} /></label><label><span className={labelClass}>Method</span><select disabled={locked || queryFailed} data-testid="select-payment-method" className={inputClass} value={form.method} onChange={(event) => patch({ ...form, method: event.target.value as PaymentInput['method'] })}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="mobile_money">Mobile money</option><option value="cheque">Cheque</option><option value="other">Other</option></select></label><label className="sm:col-span-2"><span className={labelClass}>Reference</span><input disabled={locked || queryFailed} data-testid="input-payment-reference" className={inputClass} value={form.reference} onChange={(event) => patch({ ...form, reference: event.target.value })} placeholder="Transaction ID, receipt number, or cheque number" /></label></div>
-      {!!form.customerId && <section className="rounded-lg border border-border"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-2.5"><div><div className="text-[11px] font-extrabold">Allocate to invoices</div><div className="text-[9px] text-muted-foreground">Only posted invoices with remaining balance are listed.</div></div><div className="font-mono text-[10px] font-bold">{money(allocationTotal, currency)} allocated</div></div><div className="max-h-44 divide-y divide-border overflow-y-auto">{posted.length ? posted.map((invoice) => { const remainingCents = Math.max(0, Math.round((invoice.total - invoice.amountPaid) * 100)); return <label key={invoice.id} className="flex items-center justify-between gap-3 px-3 py-2.5"><span className="min-w-0"><span className="block text-[11px] font-bold">{invoice.number}</span><span className="text-[9px] text-muted-foreground">Due {dateLabel(invoice.dueDate)} · balance {money(remainingCents / 100, currency)}</span></span><input disabled={locked || queryFailed} aria-label={`Allocate to ${invoice.number}`} type="number" min="0" max={remainingCents / 100} step="0.01" placeholder="0.00" className="h-9 w-28 rounded-lg border border-input bg-background px-2 text-right font-mono text-[11px]" value={allocations[invoice.id] ?? ''} onChange={(event) => { keyRef.current = null; setAllocations({ ...allocations, [invoice.id]: event.target.value }); }} /></label>; }) : <div className="p-4 text-center text-[10px] text-muted-foreground">No posted invoices with a remaining balance. You can record this as on-account credit.</div>}</div></section>}
+      {!!form.customerId && <section className="rounded-lg border border-border"><div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-2.5"><div><div className="text-[11px] font-extrabold">Allocate to invoices</div><div className="text-[9px] text-muted-foreground">Only posted invoices with remaining balance are listed.</div></div><div className="font-mono text-[10px] font-bold">{money(allocationTotal, currency)} allocated</div></div><div className="max-h-44 divide-y divide-border overflow-y-auto">{posted.length ? posted.map((invoice) => { const remainingCents = Math.max(0, Math.round(invoice.outstandingAmount * 100)); return <label key={invoice.id} className="flex items-center justify-between gap-3 px-3 py-2.5"><span className="min-w-0"><span className="block text-[11px] font-bold">{invoice.number}</span><span className="text-[9px] text-muted-foreground">Due {dateLabel(invoice.dueDate)} · balance {money(remainingCents / 100, currency)}</span></span><input disabled={locked || queryFailed} aria-label={`Allocate to ${invoice.number}`} type="number" min="0" max={remainingCents / 100} step="0.01" placeholder="0.00" className="h-9 w-28 rounded-lg border border-input bg-background px-2 text-right font-mono text-[11px]" value={allocations[invoice.id] ?? ''} onChange={(event) => { keyRef.current = null; setAllocations({ ...allocations, [invoice.id]: event.target.value }); }} /></label>; }) : <div className="p-4 text-center text-[10px] text-muted-foreground">No posted invoices with a remaining balance. You can record this as on-account credit.</div>}</div></section>}
       {!!form.customerId && <div className="rounded-lg bg-secondary/60 px-3 py-2 text-[10px] text-muted-foreground">Unallocated credit: <strong className="font-mono text-foreground">{money(Math.max(0, amountCents - allocationTotalCents) / 100, currency)}</strong>{selectedCustomer ? ` · ${selectedCustomer.name}` : ''}</div>}
       <label><span className={labelClass}>Internal notes</span><textarea disabled={locked || queryFailed} rows={2} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-[12px] outline-none focus:border-primary" value={form.notes} onChange={(event) => patch({ ...form, notes: event.target.value })} placeholder="Optional receipt details" /></label>
       {allocationTotalCents > amountCents && <p className="text-[11px] font-semibold text-destructive">Invoice allocations cannot exceed the receipt amount.</p>}

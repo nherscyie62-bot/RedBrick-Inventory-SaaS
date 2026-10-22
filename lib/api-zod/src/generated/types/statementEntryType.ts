@@ -13,4 +13,6 @@ export const StatementEntryType = {
   invoice: 'invoice',
   payment: 'payment',
   return: 'return',
+  credit_note: 'credit_note',
+  credit_note_reversal: 'credit_note_reversal',
 } as const;

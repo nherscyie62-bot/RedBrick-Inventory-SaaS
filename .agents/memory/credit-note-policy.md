@@ -1,0 +1,14 @@
+---
+name: RedBrick credit note policy
+description: Accounting treatment for invoice-applied and account-level credit notes.
+---
+
+Use a credit note for a post-invoice price correction or customer allowance; keep discounts agreed before posting on the draft invoice. A posted credit note is immutable and can only be corrected by a reasoned reversal.
+
+Invoice-applied credits reduce the selected invoice balance and the customer's outstanding balance. Account-level credits are allowed only against the unlinked carried-forward portion of the customer balance; they do not alter an invoice. Credit notes never change inventory or record cash. Product returns remain in the Returns workflow and must not be credited twice.
+
+Customer statements show the original credit note, its invoice allocations or account-level destination, and a separate debit row if it is reversed. Reversals restore the customer balance and any invoice balances.
+
+**Why:** the user asked for standard credit-note handling, including account-level credits when no matching invoice exists.
+
+**How to apply:** preserve the audit trail, keep invoice and account-level credits distinct, and ensure statements reconcile to the current customer balance.

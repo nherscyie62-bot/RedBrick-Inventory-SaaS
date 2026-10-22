@@ -89,6 +89,8 @@ export const ActivityItemType = {
   writeoffreversal: 'writeoff.reversal',
   promotion: 'promotion',
   promotionreversal: 'promotion.reversal',
+  credit_note: 'credit_note',
+  credit_notereversal: 'credit_note.reversal',
   setting: 'setting',
 } as const;
 
@@ -404,6 +406,11 @@ export interface InvoiceInput {
   warehouseId: string;
   issueDate: string;
   dueDate: string;
+  /**
+     * Fixed GHS discount applied after line totals and before tax.
+     * @minimum 0
+     */
+  discountAmount?: number;
   notes: string;
   /** @minItems 1 */
   lines: InvoiceLineInput[];
@@ -485,6 +492,8 @@ export const StatementEntryType = {
   invoice: 'invoice',
   payment: 'payment',
   return: 'return',
+  credit_note: 'credit_note',
+  credit_note_reversal: 'credit_note_reversal',
 } as const;
 
 export interface StatementEntry {
@@ -496,6 +505,100 @@ export interface StatementEntry {
   debit: number;
   credit: number;
   balance: number;
+}
+
+export interface CreditNoteAllocationInput {
+  invoiceId: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+}
+
+export interface CreditNoteAllocation {
+  invoiceId: string;
+  invoiceNumber: string;
+  amount: number;
+}
+
+export type CreditNoteReason = typeof CreditNoteReason[keyof typeof CreditNoteReason];
+
+
+export const CreditNoteReason = {
+  pricing_correction: 'pricing_correction',
+  agreed_allowance: 'agreed_allowance',
+  invoice_correction: 'invoice_correction',
+  other: 'other',
+} as const;
+
+export type CreditNoteApplicationType = typeof CreditNoteApplicationType[keyof typeof CreditNoteApplicationType];
+
+
+export const CreditNoteApplicationType = {
+  invoice: 'invoice',
+  account: 'account',
+} as const;
+
+export type CreditNoteStatus = typeof CreditNoteStatus[keyof typeof CreditNoteStatus];
+
+
+export const CreditNoteStatus = {
+  posted: 'posted',
+  reversed: 'reversed',
+} as const;
+
+export interface CreditNote {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  issueDate: string;
+  reason: CreditNoteReason;
+  notes: string;
+  applicationType: CreditNoteApplicationType;
+  amount: number;
+  status: CreditNoteStatus;
+  actor: string;
+  createdAt: string;
+  /** @nullable */
+  reversedAt: string | null;
+  reversalReason: string;
+  reversedBy: string;
+  allocations: CreditNoteAllocation[];
+}
+
+export type CreditNoteInputReason = typeof CreditNoteInputReason[keyof typeof CreditNoteInputReason];
+
+
+export const CreditNoteInputReason = {
+  pricing_correction: 'pricing_correction',
+  agreed_allowance: 'agreed_allowance',
+  invoice_correction: 'invoice_correction',
+  other: 'other',
+} as const;
+
+export type CreditNoteInputApplicationType = typeof CreditNoteInputApplicationType[keyof typeof CreditNoteInputApplicationType];
+
+
+export const CreditNoteInputApplicationType = {
+  invoice: 'invoice',
+  account: 'account',
+} as const;
+
+export interface CreditNoteInput {
+  customerId: string;
+  issueDate: string;
+  reason: CreditNoteInputReason;
+  notes: string;
+  applicationType: CreditNoteInputApplicationType;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  /** @maxItems 100 */
+  allocations: CreditNoteAllocationInput[];
+  idempotencyKey: string;
+}
+
+export interface CreditNoteReversalInput {
+  /** @minLength 3 */
+  reason: string;
 }
 
 export interface CustomerStatement {
@@ -1191,5 +1294,9 @@ fromDate?: string;
  * @pattern ^\d{4}-\d{2}-\d{2}$
  */
 toDate?: string;
+};
+
+export type ListCreditNotesParams = {
+customerId?: string;
 };
 

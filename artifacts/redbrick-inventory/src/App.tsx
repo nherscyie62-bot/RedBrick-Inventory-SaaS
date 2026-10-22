@@ -89,7 +89,7 @@ import {
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
-import { InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
+import { CreditNotesPage, InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
 import { invoiceDraftTotal } from '@/finance/money';
 import { PromotionsPage, ReturnsPage, WriteoffsPage } from '@/exceptions/ExceptionPages';
 
@@ -166,6 +166,7 @@ const navGroups = [
       { href: '/workspace', label: 'Overview', icon: LayoutDashboard },
       { href: '/inventory', label: 'Inventory', icon: Boxes },
       { href: '/invoices', label: 'Invoices', icon: FileText },
+      { href: '/credit-notes', label: 'Credit notes', icon: ReceiptText },
       { href: '/payments', label: 'Payments', icon: CreditCard },
     ],
   },
@@ -1442,7 +1443,7 @@ function InvoicesPage() {
   const currency = tenant.data?.currency ?? 'GHS';
   const today = new Date().toISOString().slice(0, 10);
   const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
-  const emptyForm = () => ({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
+  const emptyForm = () => ({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', discountAmount: '0', taxAmount: '0', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
@@ -1484,6 +1485,8 @@ function InvoicesPage() {
       issueDate: invoice.issueDate.slice(0, 10),
       dueDate: invoice.dueDate.slice(0, 10),
       notes: invoice.notes,
+      discountAmount: String(invoice.discountAmount),
+      taxAmount: String(invoice.taxAmount),
       lines: invoice.lines.map((line) => ({
         productId: line.productId,
         quantity: String(line.quantity),
@@ -1497,7 +1500,10 @@ function InvoicesPage() {
     const matchesSearch = `${invoice.number} ${invoice.customerName} ${invoice.warehouseName}`.toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (statusFilter === 'all' || invoice.status === statusFilter);
   }), [invoices.data, search, statusFilter]);
-  const draftTotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
+  const draftSubtotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
+  const draftDiscount = Number(form.discountAmount) || 0;
+  const draftTax = Number(form.taxAmount) || 0;
+  const draftTotal = Math.max(0, Math.round((draftSubtotal - draftDiscount + draftTax) * 100) / 100);
   const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
   const closeInvoice = () => {
     setOpen(false);
@@ -1556,12 +1562,17 @@ function InvoicesPage() {
       setFormError('The due date cannot be before the issue date.');
       return;
     }
+    if (!Number.isFinite(draftDiscount) || draftDiscount < 0 || draftDiscount > draftSubtotal) {
+      setFormError('The discount must be between GH₵0.00 and the invoice subtotal.');
+      return;
+    }
     const data = {
       customerId: form.customerId,
       warehouseId: form.warehouseId,
       issueDate: form.issueDate,
       dueDate: form.dueDate,
       notes: form.notes,
+      discountAmount: draftDiscount,
       lines: form.lines.map((line) => ({
         productId: line.productId,
         quantity: Number(line.quantity),
@@ -1630,7 +1641,18 @@ function InvoicesPage() {
               </div>
             ))}
           </div>
-           <div className="flex items-center justify-between border-t border-border px-3 py-3 text-[12px] font-bold"><span>Draft subtotal</span><span className="font-mono text-base">{formatMoneyExact(draftTotal, currency)}</span></div>
+            <div className="grid gap-4 border-t border-border px-3 py-3 sm:grid-cols-[1fr_1fr]">
+              <div>
+                <Field label="Invoice discount (GH₵)" type="number" min="0" step="0.01" value={form.discountAmount} onChange={(event) => setForm((current) => ({ ...current, discountAmount: event.target.value }))} placeholder="0.00" data-testid="input-invoice-discount" />
+                <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">A fixed discount is deducted from the subtotal. It does not record a payment or a product return.</p>
+              </div>
+              <div className="space-y-1.5 self-end text-[11px]">
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Subtotal</span><span className="font-mono">{formatMoneyExact(draftSubtotal, currency)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Discount</span><span className="font-mono text-primary">−{formatMoneyExact(draftDiscount, currency)}</span></div>
+                {draftTax > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Tax</span><span className="font-mono">{formatMoneyExact(draftTax, currency)}</span></div>}
+                <div className="flex justify-between gap-3 border-t border-border pt-1.5 text-[12px] font-extrabold"><span>Invoice total</span><span className="font-mono">{formatMoneyExact(draftTotal, currency)}</span></div>
+              </div>
+            </div>
         </div>
         <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Notes</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={2} placeholder="Optional customer or delivery note" className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="input-invoice-notes" /></label>
         </fieldset>
@@ -1838,6 +1860,7 @@ function Router() {
     <Route path="/warehouses" component={() => <ProtectedShell><WarehousesPage /></ProtectedShell>} />
     <Route path="/inventory" component={() => <ProtectedShell><InventoryPage /></ProtectedShell>} />
     <Route path="/invoices" component={() => <ProtectedShell><InvoicesPage /></ProtectedShell>} />
+    <Route path="/credit-notes" component={() => <ProtectedShell><CreditNotesPage /></ProtectedShell>} />
     <Route path="/payments" component={() => <ProtectedShell><PaymentsPage /></ProtectedShell>} />
     <Route path="/returns" component={() => <ProtectedShell><ReturnsPage /></ProtectedShell>} />
     <Route path="/writeoffs" component={() => <ProtectedShell><WriteoffsPage /></ProtectedShell>} />

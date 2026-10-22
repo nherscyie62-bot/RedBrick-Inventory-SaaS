@@ -359,7 +359,7 @@ export const GetReportsOverviewResponse = zod.object({
  */
 export const GetDashboardActivityResponseItem = zod.object({
   "id": zod.string(),
-  "type": zod.enum(['invoice', 'payment', 'stock', 'return', 'writeoff', 'writeoff.reversal', 'promotion', 'promotion.reversal', 'setting']),
+  "type": zod.enum(['invoice', 'payment', 'stock', 'return', 'writeoff', 'writeoff.reversal', 'promotion', 'promotion.reversal', 'credit_note', 'credit_note.reversal', 'setting']),
   "title": zod.string(),
   "description": zod.string(),
   "amount": zod.number().nullable(),
@@ -786,6 +786,8 @@ export const ListInvoicesResponse = zod.array(ListInvoicesResponseItem)
 /**
  * @summary Create an invoice draft
  */
+export const createInvoiceBodyDiscountAmountMin = 0;
+
 export const createInvoiceBodyLinesItemQuantityExclusiveMin = 0;
 
 export const createInvoiceBodyLinesItemUnitPriceMin = 0;
@@ -798,6 +800,7 @@ export const CreateInvoiceBody = zod.object({
   "warehouseId": zod.string(),
   "issueDate": zod.coerce.date(),
   "dueDate": zod.coerce.date(),
+  "discountAmount": zod.number().min(createInvoiceBodyDiscountAmountMin).optional().describe('Fixed GHS discount applied after line totals and before tax.'),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "productId": zod.string(),
@@ -882,6 +885,8 @@ export const UpdateInvoiceDraftParams = zod.object({
   "invoiceId": zod.coerce.string().uuid()
 })
 
+export const updateInvoiceDraftBodyDiscountAmountMin = 0;
+
 export const updateInvoiceDraftBodyLinesItemQuantityExclusiveMin = 0;
 
 export const updateInvoiceDraftBodyLinesItemUnitPriceMin = 0;
@@ -894,6 +899,7 @@ export const UpdateInvoiceDraftBody = zod.object({
   "warehouseId": zod.string(),
   "issueDate": zod.coerce.date(),
   "dueDate": zod.coerce.date(),
+  "discountAmount": zod.number().min(updateInvoiceDraftBodyDiscountAmountMin).optional().describe('Fixed GHS discount applied after line totals and before tax.'),
   "notes": zod.string(),
   "lines": zod.array(zod.object({
   "productId": zod.string(),
@@ -1038,13 +1044,134 @@ export const GetCustomerStatementResponse = zod.object({
   "currentBalance": zod.number(),
   "entries": zod.array(zod.object({
   "id": zod.string(),
-  "type": zod.enum(['invoice', 'payment', 'return']),
+  "type": zod.enum(['invoice', 'payment', 'return', 'credit_note', 'credit_note_reversal']),
   "date": zod.string(),
   "reference": zod.string(),
   "description": zod.string(),
   "debit": zod.number(),
   "credit": zod.number(),
   "balance": zod.number()
+}))
+})
+
+
+/**
+ * @summary List credit notes
+ */
+export const ListCreditNotesQueryParams = zod.object({
+  "customerId": zod.coerce.string().uuid().optional()
+})
+
+export const ListCreditNotesResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "issueDate": zod.coerce.date(),
+  "reason": zod.enum(['pricing_correction', 'agreed_allowance', 'invoice_correction', 'other']),
+  "notes": zod.string(),
+  "applicationType": zod.enum(['invoice', 'account']),
+  "amount": zod.number(),
+  "status": zod.enum(['posted', 'reversed']),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "invoiceNumber": zod.string(),
+  "amount": zod.number()
+}))
+})
+export const ListCreditNotesResponse = zod.array(ListCreditNotesResponseItem)
+
+
+/**
+ * Creates an auditable credit note. Invoice applications reduce those invoice balances; account-level credits reduce the carried-forward customer balance.
+ * @summary Post a credit note to invoices or a customer account
+ */
+export const createCreditNoteBodyAmountExclusiveMin = 0;
+
+export const createCreditNoteBodyAllocationsItemAmountExclusiveMin = 0;
+
+export const createCreditNoteBodyAllocationsMax = 100;
+
+
+
+export const CreateCreditNoteBody = zod.object({
+  "customerId": zod.string().uuid(),
+  "issueDate": zod.coerce.date(),
+  "reason": zod.enum(['pricing_correction', 'agreed_allowance', 'invoice_correction', 'other']),
+  "notes": zod.string(),
+  "applicationType": zod.enum(['invoice', 'account']),
+  "amount": zod.number().gt(createCreditNoteBodyAmountExclusiveMin),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "amount": zod.number().gt(createCreditNoteBodyAllocationsItemAmountExclusiveMin)
+})).max(createCreditNoteBodyAllocationsMax),
+  "idempotencyKey": zod.string().uuid()
+})
+
+export const CreateCreditNoteResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "issueDate": zod.coerce.date(),
+  "reason": zod.enum(['pricing_correction', 'agreed_allowance', 'invoice_correction', 'other']),
+  "notes": zod.string(),
+  "applicationType": zod.enum(['invoice', 'account']),
+  "amount": zod.number(),
+  "status": zod.enum(['posted', 'reversed']),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "invoiceNumber": zod.string(),
+  "amount": zod.number()
+}))
+})
+
+
+/**
+ * @summary Reverse a posted credit note
+ */
+export const ReverseCreditNoteParams = zod.object({
+  "creditNoteId": zod.coerce.string().uuid()
+})
+
+export const reverseCreditNoteBodyReasonMin = 3;
+
+
+
+export const ReverseCreditNoteBody = zod.object({
+  "reason": zod.string().min(reverseCreditNoteBodyReasonMin)
+})
+
+export const ReverseCreditNoteResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string(),
+  "customerId": zod.string().uuid(),
+  "customerName": zod.string(),
+  "issueDate": zod.coerce.date(),
+  "reason": zod.enum(['pricing_correction', 'agreed_allowance', 'invoice_correction', 'other']),
+  "notes": zod.string(),
+  "applicationType": zod.enum(['invoice', 'account']),
+  "amount": zod.number(),
+  "status": zod.enum(['posted', 'reversed']),
+  "actor": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "reversedAt": zod.coerce.date().nullable(),
+  "reversalReason": zod.string(),
+  "reversedBy": zod.string(),
+  "allocations": zod.array(zod.object({
+  "invoiceId": zod.string().uuid(),
+  "invoiceNumber": zod.string(),
+  "amount": zod.number()
 }))
 })
 

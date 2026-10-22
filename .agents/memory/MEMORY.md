@@ -5,6 +5,7 @@
 - [Product sales allocation](product-sales-allocation.md) — product/category sales split posted invoice totals proportionally across line values.
 - [Vercel evidence storage](vercel-evidence-storage.md) — Vercel uses private Blob; legacy Replit uploads need an explicit migration before they can be served there.
 - [Invoice draft edit policy](invoice-draft-edit-policy.md) — only drafts are editable; posting locks invoices to preserve stock and account history.
+- [Credit note policy](credit-note-policy.md) — posted credits are immutable, trace to invoices or unlinked account balances, and reverse without changing stock or cash.
 - [Product archive policy](product-archive-policy.md) — archive products instead of hard-deleting them; retain stock and historical transaction links.
 - [Warehouse archive policy](warehouse-archive-policy.md) — warehouse deletion deactivates locations and preserves stock, invoice, and movement history.
 - [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.

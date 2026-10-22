@@ -18,5 +18,7 @@ export const ActivityItemType = {
   writeoffreversal: 'writeoff.reversal',
   promotion: 'promotion',
   promotionreversal: 'promotion.reversal',
+  credit_note: 'credit_note',
+  credit_notereversal: 'credit_note.reversal',
   setting: 'setting',
 } as const;
