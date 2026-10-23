@@ -1391,10 +1391,6 @@ function InventoryPage() {
     () => productRows.filter((product) => `${product.sku} ${product.name}`.toLowerCase().includes(search.toLowerCase())),
     [productRows, search],
   );
-  const filteredMovements = useMemo(
-    () => (movements.data ?? []).filter((movement) => `${movement.productName} ${movement.warehouseName} ${movement.reference} ${movement.reason}`.toLowerCase().includes(search.toLowerCase())),
-    [movements.data, search],
-  );
   const submitMovement = (event: FormEvent) => {
     event.preventDefault();
     setSaved(false);
@@ -1424,7 +1420,7 @@ function InventoryPage() {
     setMovementOpen(false);
     setForm({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
   };
-  const hasError = summary.isError || movements.isError || products.isError || warehouses.isError;
+  const hasError = summary.isError || products.isError || warehouses.isError;
 
   return (
     <div className="rb-enter">
@@ -1446,7 +1442,7 @@ function InventoryPage() {
             <div className="flex items-center gap-2 text-[11px] font-semibold"><Filter className="h-3.5 w-3.5 text-primary" /> Operational stock ledger</div>
             <SearchBar value={search} onChange={setSearch} placeholder="Search SKU, product, warehouse..." />
           </div>
-          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_.95fr]">
+          <div className="mt-4">
             <TableFrame>
               <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
                 <div><h2 className="text-[13px] font-extrabold">Current stock</h2><p className="mt-1 text-[10px] text-muted-foreground">{filteredProducts.length} items visible</p></div>
@@ -1463,17 +1459,6 @@ function InventoryPage() {
                   {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={5}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={openMovement}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
                 </tbody>
               </table>
-            </TableFrame>
-            <TableFrame>
-              <div className="flex items-center justify-between border-b border-border px-4 py-3.5"><div><h2 className="text-[13px] font-extrabold">Recent movements</h2><p className="mt-1 text-[10px] text-muted-foreground">Latest changes to the ledger</p></div><Activity className="h-4 w-4 text-muted-foreground" /></div>
-              <div className="divide-y divide-border">
-                {movements.isLoading && [1, 2, 3, 4].map((item) => <div key={item} className="flex gap-3 px-4 py-4"><Skeleton className="h-8 w-8 rounded-lg" /><Skeleton className="h-8 flex-1" /></div>)}
-                {!movements.isLoading && filteredMovements.slice(0, 8).map((movement) => {
-                  const outgoing = movement.movementType === 'stock_out';
-                  return <div key={movement.id} className="flex items-start gap-3 px-4 py-3.5" data-testid={`row-inventory-movement-${movement.id}`}><div className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${outgoing ? 'bg-rose-100 text-rose-600' : 'bg-accent/10 text-accent'}`}>{outgoing ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}</div><div className="min-w-0 flex-1"><div className="truncate text-[11px] font-bold">{movement.productName}</div><div className="mt-1 truncate text-[10px] text-muted-foreground">{movement.warehouseName} · {movement.reason}</div><div className="mt-1 font-mono text-[9px] text-muted-foreground">{movement.reference} · {formatDate(movement.occurredAt)}</div></div><div className={`shrink-0 font-mono text-[11px] font-bold ${outgoing ? 'text-rose-600' : 'text-accent'}`}>{outgoing ? '−' : '+'}{movement.quantity}</div></div>;
-                })}
-                {!movements.isLoading && filteredMovements.length === 0 && <EmptyState icon={Activity} title={search ? 'No matching movements' : 'No movements yet'} description={search ? 'Try another product, reference, or warehouse.' : 'Your stock ledger will appear here after the first movement.'} />}
-              </div>
             </TableFrame>
           </div>
           <div className="mt-4 rounded-xl border border-border bg-card shadow-xs">
