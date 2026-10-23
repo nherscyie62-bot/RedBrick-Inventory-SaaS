@@ -1051,7 +1051,7 @@ export const GetCustomerStatementResponse = zod.object({
   "currentBalance": zod.number(),
   "entries": zod.array(zod.object({
   "id": zod.string(),
-  "type": zod.enum(['invoice', 'payment', 'return', 'credit_note', 'credit_note_reversal']),
+  "type": zod.enum(['invoice', 'invoice_discount', 'payment', 'return', 'credit_note', 'credit_note_reversal']),
   "date": zod.string(),
   "reference": zod.string(),
   "description": zod.string(),

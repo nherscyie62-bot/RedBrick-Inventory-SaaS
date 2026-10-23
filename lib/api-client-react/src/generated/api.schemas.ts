@@ -490,6 +490,7 @@ export type StatementEntryType = typeof StatementEntryType[keyof typeof Statemen
 
 export const StatementEntryType = {
   invoice: 'invoice',
+  invoice_discount: 'invoice_discount',
   payment: 'payment',
   return: 'return',
   credit_note: 'credit_note',

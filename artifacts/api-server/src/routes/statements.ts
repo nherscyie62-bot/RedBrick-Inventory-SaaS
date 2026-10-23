@@ -59,7 +59,9 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
     ));
     const creditNoteInvoiceRows = await tx.select({
       creditNoteId: creditNoteApplicationsTable.creditNoteId,
+      invoiceId: creditNoteApplicationsTable.invoiceId,
       invoiceNumber: invoicesTable.number,
+      amount: creditNoteApplicationsTable.amount,
     }).from(creditNoteApplicationsTable)
       .innerJoin(creditNotesTable, eq(creditNotesTable.id, creditNoteApplicationsTable.creditNoteId))
       .innerJoin(invoicesTable, eq(invoicesTable.id, creditNoteApplicationsTable.invoiceId))
@@ -67,18 +69,40 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
         eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
         eq(creditNotesTable.customerId, customerId),
       ));
-    const invoicesByCreditNote = new Map<string, string[]>();
+    const invoicesByCreditNote = new Map<string, Array<{
+      invoiceId: string;
+      invoiceNumber: string;
+      amount: number;
+    }>>();
     for (const row of creditNoteInvoiceRows) {
       const current = invoicesByCreditNote.get(row.creditNoteId) ?? [];
-      current.push(row.invoiceNumber);
+      current.push({
+        invoiceId: row.invoiceId,
+        invoiceNumber: row.invoiceNumber,
+        amount: row.amount,
+      });
       invoicesByCreditNote.set(row.creditNoteId, current);
     }
     const ledger = [
-      ...invoices.map((row) => ({
-        id: row.id, type: "invoice" as const, date: row.issueDate, createdAt: row.createdAt,
-        reference: row.number, description: `Invoice · ${row.notes || "Goods supplied"}`,
-        debit: toUnits(row.total), credit: 0n,
-      })),
+      ...invoices.flatMap((row) => {
+        const invoiceEntry = {
+          id: row.id, type: "invoice" as const, date: row.issueDate, createdAt: row.createdAt,
+          reference: row.number, description: `Invoice · ${row.notes || "Goods supplied"}`,
+          debit: toUnits(row.subtotal) + toUnits(row.taxAmount), credit: 0n,
+        };
+        const discount = toUnits(row.discountAmount);
+        return discount > 0n
+          ? [
+              invoiceEntry,
+              {
+                id: `${row.id}:discount`, type: "invoice_discount" as const,
+                date: row.issueDate, createdAt: row.createdAt, reference: row.number,
+                description: `Invoice discount · applied to ${row.number}`,
+                debit: 0n, credit: discount,
+              },
+            ]
+          : [invoiceEntry];
+      }),
       ...payments.map((row) => ({
         id: row.id, type: "payment" as const, date: row.paymentDate, createdAt: row.createdAt,
         reference: row.number, description: `${row.method.replaceAll("_", " ")} payment${row.reference ? ` · ${row.reference}` : ""}`,
@@ -90,8 +114,7 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
         debit: 0n, credit: toUnits(row.creditAmount),
       })),
       ...creditNotes.flatMap((row) => {
-        const linkedInvoices = invoicesByCreditNote.get(row.id) ?? [];
-        const invoiceText = linkedInvoices.length ? ` · applied to ${linkedInvoices.join(", ")}` : "";
+        const allocations = invoicesByCreditNote.get(row.id) ?? [];
         const entries: Array<{
           id: string;
           type: "credit_note" | "credit_note_reversal";
@@ -101,27 +124,51 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
           description: string;
           debit: bigint;
           credit: bigint;
-        }> = [{
-          id: row.id,
-          type: "credit_note" as const,
-          date: row.issueDate,
-          createdAt: row.createdAt,
-          reference: row.number,
-          description: `${row.applicationType === "account" ? "Account-level credit" : "Credit note"} · ${row.reason.replaceAll("_", " ")}${invoiceText}`,
-          debit: 0n,
-          credit: toUnits(row.amount),
-        }];
+        }> = row.applicationType === "invoice" && allocations.length > 0
+          ? allocations.map((allocation) => ({
+              id: `${row.id}:${allocation.invoiceId}`,
+              type: "credit_note" as const,
+              date: row.issueDate,
+              createdAt: row.createdAt,
+              reference: row.number,
+              description: `Credit note applied to ${allocation.invoiceNumber} · ${row.reason.replaceAll("_", " ")}`,
+              debit: 0n,
+              credit: toUnits(allocation.amount),
+            }))
+          : [{
+              id: row.id,
+              type: "credit_note" as const,
+              date: row.issueDate,
+              createdAt: row.createdAt,
+              reference: row.number,
+              description: `${row.applicationType === "account" ? "Account-level credit" : "Credit note"} · ${row.reason.replaceAll("_", " ")}`,
+              debit: 0n,
+              credit: toUnits(row.amount),
+            }];
         if (row.status === "reversed" && row.reversedAt) {
-          entries.push({
-            id: `${row.id}:reversal`,
-            type: "credit_note_reversal",
-            date: row.reversedAt.toISOString().slice(0, 10),
-            createdAt: row.reversedAt,
-            reference: `${row.number}-REV`,
-            description: `Credit note reversal · ${row.reversalReason}`,
-            debit: toUnits(row.amount),
-            credit: 0n,
-          });
+          if (row.applicationType === "invoice" && allocations.length > 0) {
+            entries.push(...allocations.map((allocation) => ({
+              id: `${row.id}:${allocation.invoiceId}:reversal`,
+              type: "credit_note_reversal" as const,
+              date: row.reversedAt!.toISOString().slice(0, 10),
+              createdAt: row.reversedAt!,
+              reference: `${row.number}-REV`,
+              description: `Credit note reversal · ${allocation.invoiceNumber} · ${row.reversalReason}`,
+              debit: toUnits(allocation.amount),
+              credit: 0n,
+            })));
+          } else {
+            entries.push({
+              id: `${row.id}:reversal`,
+              type: "credit_note_reversal",
+              date: row.reversedAt.toISOString().slice(0, 10),
+              createdAt: row.reversedAt,
+              reference: `${row.number}-REV`,
+              description: `Credit note reversal · ${row.reversalReason}`,
+              debit: toUnits(row.amount),
+              credit: 0n,
+            });
+          }
         }
         return entries;
       }),

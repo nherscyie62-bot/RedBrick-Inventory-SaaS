@@ -1660,7 +1660,7 @@ components:
           type: string
         type:
           type: string
-          enum: [invoice, payment, return, credit_note, credit_note_reversal]
+          enum: [invoice, invoice_discount, payment, return, credit_note, credit_note_reversal]
         date:
           type: string
         reference:
