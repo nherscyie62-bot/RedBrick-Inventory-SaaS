@@ -180,7 +180,7 @@ const navGroups = [
       { href: '/warehouses', label: 'Warehouses', icon: WarehouseIcon },
       { href: '/returns', label: 'Returns', icon: Undo2 },
       { href: '/writeoffs', label: 'Write-offs', icon: ArrowDownLeft },
-      { href: '/promotions', label: 'Promotions', icon: Store },
+      { href: '/promotions', label: 'Marketing', icon: Store },
     ],
   },
 ];
