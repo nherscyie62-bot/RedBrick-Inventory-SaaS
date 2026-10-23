@@ -1394,7 +1394,7 @@ function InventoryPage() {
   const submitMovement = (event: FormEvent) => {
     event.preventDefault();
     setSaved(false);
-    if (!form.productId || !form.warehouseId || Number(form.quantity) <= 0 || Number(form.unitCost) < 0 || !form.reference.trim() || !form.reason.trim()) return;
+    if (!form.productId || !form.warehouseId || Number(form.quantity) <= 0 || Number(form.unitCost) < 0 || !form.reference.trim()) return;
     create.mutate({
       data: {
         productId: form.productId,
@@ -1477,7 +1477,7 @@ function InventoryPage() {
           <Field label="Quantity" type="number" min="0.01" step="0.01" required value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} placeholder="0" data-testid="input-movement-quantity" />
           <div><Field label="Unit cost (GHS)" type="number" min="0" step="0.01" required value={form.unitCost} onChange={(event) => setForm({ ...form, unitCost: event.target.value })} placeholder="0.00" data-testid="input-movement-unit-cost" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Prefilled from this product’s average or latest recorded cost. You can change it for this movement.</p></div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2"><div><Field label="Reference" required readOnly value={form.reference} placeholder="Generated automatically" data-testid="input-movement-reference" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Generated automatically for this movement.</p></div><Field label="Reason" required value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
+        <div className="grid gap-4 sm:grid-cols-2"><div><Field label="Reference" required readOnly value={form.reference} placeholder="Generated automatically" data-testid="input-movement-reference" /><p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Generated automatically for this movement.</p></div><Field label="Reason (optional)" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Supplier delivery" data-testid="input-movement-reason" /></div>
         {create.isError && <QueryError message="Movement could not be recorded. Check stock rules and try again." />}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="secondary" onClick={resetMovement} data-testid="button-cancel-movement">Cancel</Button><Button type="submit" disabled={create.isPending} data-testid="button-save-movement">{create.isPending ? 'Recording…' : 'Record movement'}</Button></div>
       </form></Modal>}

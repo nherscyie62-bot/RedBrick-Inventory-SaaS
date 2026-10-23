@@ -16,5 +16,5 @@ export interface InventoryMovementInput {
   /** @minimum 0 */
   unitCost: number;
   reference: string;
-  reason: string;
+  reason?: string;
 }

@@ -225,7 +225,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
         quantity: input.quantity,
         unitCost: input.unitCost,
         reference: input.reference,
-        reason: input.reason,
+        reason: input.reason ?? "",
         actorProfileId,
       })
       .returning({ id: inventoryMovementsTable.id });

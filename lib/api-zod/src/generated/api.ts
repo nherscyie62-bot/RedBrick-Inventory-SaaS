@@ -759,7 +759,7 @@ export const CreateInventoryMovementBody = zod.object({
   "quantity": zod.number().gt(createInventoryMovementBodyQuantityExclusiveMin),
   "unitCost": zod.number().min(createInventoryMovementBodyUnitCostMin),
   "reference": zod.string(),
-  "reason": zod.string()
+  "reason": zod.string().optional()
 })
 
 export const CreateInventoryMovementResponse = zod.object({

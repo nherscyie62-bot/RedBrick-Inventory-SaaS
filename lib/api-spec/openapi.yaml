@@ -1494,7 +1494,7 @@ components:
           type: string
         reason:
           type: string
-      required: [productId, warehouseId, movementType, quantity, unitCost, reference, reason]
+      required: [productId, warehouseId, movementType, quantity, unitCost, reference]
 
     InvoiceLine:
       type: object
