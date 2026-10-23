@@ -48,6 +48,7 @@ import {
 import {
   getGetInventorySummaryQueryKey,
   getGetDashboardActivityQueryKey,
+  getGetDashboardSalesTrendQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetInvoiceQueryKey,
   getGetTenantContextQueryKey,
@@ -71,6 +72,7 @@ import {
   useUpdateWarehouse,
   useDeleteProduct,
   useGetDashboardActivity,
+  useGetDashboardSalesTrend,
   useGetDashboardSummary,
   useGetInvoice,
   useGetTenantContext,
@@ -445,6 +447,29 @@ function MetricCard({ label, value, detail, icon: Icon, tone = 'red', loading = 
   );
 }
 
+type DashboardDatePreset = 'today' | 'yesterday' | 'last7days';
+const dashboardDateLabels: Record<DashboardDatePreset, string> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  last7days: 'Last 7 days',
+};
+
+function localDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function dashboardDateRange(preset: DashboardDatePreset, now = new Date()) {
+  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const from = new Date(to);
+  if (preset === 'yesterday') {
+    from.setDate(from.getDate() - 1);
+    to.setDate(to.getDate() - 1);
+  } else if (preset === 'last7days') {
+    from.setDate(from.getDate() - 6);
+  }
+  return { fromDate: localDateKey(from), toDate: localDateKey(to) };
+}
+
 function DashboardPage() {
   const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
@@ -453,6 +478,11 @@ function DashboardPage() {
   const { user: clerkUser } = useUser();
   const queryClient = useQueryClient();
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
+  const [datePreset, setDatePreset] = useState<DashboardDatePreset>('today');
+  const dateRange = useMemo(() => dashboardDateRange(datePreset), [datePreset, currentHour]);
+  const salesTrend = useGetDashboardSalesTrend(dateRange, {
+    query: { queryKey: getGetDashboardSalesTrendQueryKey(dateRange), staleTime: 60_000 },
+  });
   const currency = tenant.data?.currency ?? 'GHS';
   const data = summary.data;
   const greeting = currentHour < 12 ? 'Good morning' : currentHour < 17 ? 'Good afternoon' : 'Good evening';
@@ -471,24 +501,25 @@ function DashboardPage() {
     return () => window.clearInterval(interval);
   }, []);
   const chartBars = useMemo(() => {
-    const now = new Date();
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(now);
-      date.setDate(now.getDate() - (6 - index));
-      return date;
-    });
-    return days.map((date) => {
-      const total = (activity.data ?? [])
-        .filter((item) => item.type === 'invoice')
-        .filter((item) => new Date(item.occurredAt).toDateString() === date.toDateString())
-        .reduce((sum, item) => sum + (item.amount ?? 0), 0);
-      return { label: date.toLocaleDateString('en', { month: 'short', day: 'numeric' }), total };
-    });
-  }, [activity.data]);
+    const salesByDate = new Map((salesTrend.data ?? []).map((item) => [item.date, item.sales]));
+    const days: Array<{ label: string; total: number }> = [];
+    const date = new Date(`${dateRange.fromDate}T00:00:00`);
+    const lastDate = new Date(`${dateRange.toDate}T00:00:00`);
+    while (date <= lastDate) {
+      const key = localDateKey(date);
+      days.push({
+        label: date.toLocaleDateString('en-GH', { month: 'short', day: 'numeric' }),
+        total: salesByDate.get(key) ?? 0,
+      });
+      date.setDate(date.getDate() + 1);
+    }
+    return days;
+  }, [salesTrend.data, dateRange]);
   const chartMax = Math.max(...chartBars.map((bar) => bar.total), 1);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getGetDashboardActivityQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getGetDashboardSalesTrendQueryKey() });
     void queryClient.invalidateQueries({ queryKey: getListProductsQueryKey() });
   };
 
@@ -505,7 +536,20 @@ function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={refresh} data-testid="button-refresh-dashboard"><RefreshCw className="h-3.5 w-3.5" /> Refresh</Button>
-          <div className="hidden items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11px] font-semibold sm:flex"><Clock3 className="h-3.5 w-3.5 text-primary" /> Today <ChevronDown className="h-3 w-3 text-muted-foreground" /></div>
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[11px] font-semibold">
+            <Clock3 className="h-3.5 w-3.5 text-primary" />
+            <span className="sr-only">Sales chart date range</span>
+            <select
+              aria-label="Sales chart date range"
+              className="cursor-pointer appearance-none bg-transparent outline-none"
+              data-testid="select-dashboard-date-range"
+              value={datePreset}
+              onChange={(event) => setDatePreset(event.target.value as DashboardDatePreset)}
+            >
+              {Object.entries(dashboardDateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+          </label>
         </div>
       </div>
       {summary.isError || activity.isError || products.isError ? <QueryError message="Dashboard data is temporarily unavailable." /> : (
@@ -520,7 +564,14 @@ function DashboardPage() {
           </div>
           <div className="mt-4 grid gap-4 xl:grid-cols-[1.55fr_1fr]">
             <div className="space-y-4">
-              <SalesOverview bars={chartBars} max={chartMax} currency={currency} />
+              <SalesOverview
+                bars={chartBars}
+                max={chartMax}
+                currency={currency}
+                subtitle={dashboardDateLabels[datePreset]}
+                loading={salesTrend.isLoading}
+                error={salesTrend.isError}
+              />
               <InventoryStatus products={products.data ?? []} />
             </div>
             <div className="space-y-4">
@@ -551,8 +602,27 @@ function DashboardPanel({ title, subtitle, action, children, className = '' }: {
   return <section className={`rounded-xl border border-border bg-card shadow-xs ${className}`}><div className="flex items-center justify-between border-b border-border px-4 py-3.5"><div><h2 className="text-[13px] font-extrabold tracking-[-0.02em]">{title}</h2>{subtitle && <p className="mt-1 text-[10px] text-muted-foreground">{subtitle}</p>}</div>{action}</div>{children}</section>;
 }
 
-function SalesOverview({ bars, max, currency }: { bars: { label: string; total: number }[]; max: number; currency: string }) {
-  return <DashboardPanel title="Sales Overview" subtitle="Last 7 days" action={<Link href="/reports" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}><div className="px-4 pb-4 pt-3"><div className="mb-2 flex items-center justify-end gap-4 text-[9px] text-muted-foreground"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Sales</span><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" />Cost</span></div><div className="relative h-[150px]"><div className="absolute inset-0 flex flex-col justify-between text-[9px] text-muted-foreground/70"><span>{formatMoney(max, currency)}</span><span>{formatMoney(max * .66, currency)}</span><span>{formatMoney(max * .33, currency)}</span><span>0</span></div><div className="absolute inset-0 left-12 flex flex-col justify-between"><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-border" /></div><div className="absolute inset-x-0 bottom-0 left-12 top-1 flex items-end justify-around gap-2">{bars.map((bar, index) => <div key={bar.label} className="flex h-full flex-1 items-end justify-center gap-1"><div className="w-3 rounded-t bg-primary transition-all" style={{ height: `${Math.max((bar.total / max) * 100, 5)}%` }} title={`${bar.label}: ${formatMoney(bar.total, currency)}`} /><div className="w-3 rounded-t bg-slate-300" style={{ height: `${Math.max((bar.total / max) * 70, 4)}%` }} aria-hidden="true" /></div>)}</div></div><div className="ml-12 mt-2 flex justify-around text-[9px] text-muted-foreground">{bars.map((bar) => <span key={bar.label}>{bar.label}</span>)}</div></div></DashboardPanel>;
+function SalesOverview({ bars, max, currency, subtitle, loading, error }: {
+  bars: { label: string; total: number }[];
+  max: number;
+  currency: string;
+  subtitle: string;
+  loading: boolean;
+  error: boolean;
+}) {
+  return <DashboardPanel title="Sales Overview" subtitle={subtitle} action={<Link href="/reports" className="text-[10px] font-bold text-primary hover:underline">View all</Link>}>
+    {loading ? <div className="p-4"><Skeleton className="h-[190px] w-full" /></div> : error
+      ? <div role="status" className="px-4 py-10 text-center text-[11px] text-muted-foreground">Sales data is unavailable. Use Refresh to try again.</div>
+      : <div className="px-4 pb-4 pt-3">
+        <div className="mb-2 flex items-center justify-end gap-4 text-[9px] text-muted-foreground"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Sales</span></div>
+        <div className="relative h-[150px]">
+          <div className="absolute inset-0 flex flex-col justify-between text-[9px] text-muted-foreground/70"><span>{formatMoney(max, currency)}</span><span>{formatMoney(max * .66, currency)}</span><span>{formatMoney(max * .33, currency)}</span><span>0</span></div>
+          <div className="absolute inset-0 left-12 flex flex-col justify-between"><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-dashed border-border" /><div className="border-t border-border" /></div>
+          <div className="absolute inset-x-0 bottom-0 left-12 top-1 flex items-end justify-around gap-2">{bars.map((bar) => <div key={bar.label} className="flex h-full flex-1 items-end justify-center"><div className="w-3 rounded-t bg-primary transition-all" style={{ height: bar.total > 0 ? `${Math.max((bar.total / max) * 100, 5)}%` : '0%' }} title={`${bar.label}: ${formatMoney(bar.total, currency)}`} /></div>)}</div>
+        </div>
+        <div className="ml-12 mt-2 flex justify-around text-[9px] text-muted-foreground">{bars.map((bar) => <span key={bar.label}>{bar.label}</span>)}</div>
+      </div>}
+  </DashboardPanel>;
 }
 
 function InventoryStatus({ products }: { products: { id: string; name: string; sku: string; stockOnHand: number; reorderLevel: number }[] }) {

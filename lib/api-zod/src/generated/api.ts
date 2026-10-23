@@ -118,6 +118,29 @@ export const GetDashboardSummaryResponse = zod.object({
 
 
 /**
+ * @summary Get daily invoice sales for a date range
+ */
+export const getDashboardSalesTrendQueryFromDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const getDashboardSalesTrendQueryToDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetDashboardSalesTrendQueryParams = zod.object({
+  "fromDate": zod.coerce.string().regex(getDashboardSalesTrendQueryFromDateRegExp),
+  "toDate": zod.coerce.string().regex(getDashboardSalesTrendQueryToDateRegExp)
+})
+
+export const getDashboardSalesTrendResponseDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetDashboardSalesTrendResponseItem = zod.object({
+  "date": zod.string().regex(getDashboardSalesTrendResponseDateRegExp),
+  "sales": zod.number(),
+  "invoiceCount": zod.number().int()
+})
+export const GetDashboardSalesTrendResponse = zod.array(GetDashboardSalesTrendResponseItem)
+
+
+/**
  * @summary Get date-filtered operating reports
  */
 export const getReportsOverviewQueryFromDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');

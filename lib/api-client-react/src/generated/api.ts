@@ -31,9 +31,11 @@ import type {
   CustomerReturnInput,
   CustomerStatement,
   CustomerUpdate,
+  DashboardSalesTrendPoint,
   DashboardSummary,
   DefectiveStock,
   GetCustomerStatementParams,
+  GetDashboardSalesTrendParams,
   GetReportsOverviewParams,
   HealthStatus,
   InventoryBalance,
@@ -477,6 +479,90 @@ export function useGetDashboardSummary<TData = Awaited<ReturnType<typeof getDash
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardSalesTrendUrl = (params: GetDashboardSalesTrendParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dashboard/sales-trend?${stringifiedParams}` : `/api/dashboard/sales-trend`
+}
+
+/**
+ * @summary Get daily invoice sales for a date range
+ */
+export const getDashboardSalesTrend = async (params: GetDashboardSalesTrendParams, options?: Parameters<typeof customFetch>[1]): Promise<DashboardSalesTrendPoint[]> => {
+
+  return customFetch<DashboardSalesTrendPoint[]>(getGetDashboardSalesTrendUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardSalesTrendQueryKey = (params?: GetDashboardSalesTrendParams,) => {
+    return [
+    `/api/dashboard/sales-trend`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDashboardSalesTrendQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardSalesTrend>>, TError = ErrorType<unknown>>(params: GetDashboardSalesTrendParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSalesTrend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardSalesTrendQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardSalesTrend>>> = ({ signal }) => getDashboardSalesTrend(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardSalesTrend>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardSalesTrendQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardSalesTrend>>>
+export type GetDashboardSalesTrendQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get daily invoice sales for a date range
+ */
+
+export function useGetDashboardSalesTrend<TData = Awaited<ReturnType<typeof getDashboardSalesTrend>>, TError = ErrorType<unknown>>(
+ params: GetDashboardSalesTrendParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardSalesTrend>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardSalesTrendQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

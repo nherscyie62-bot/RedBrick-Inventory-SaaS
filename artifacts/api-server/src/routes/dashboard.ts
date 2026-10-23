@@ -2,6 +2,8 @@ import { Router, type IRouter } from "express";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import {
   GetDashboardActivityResponse,
+  GetDashboardSalesTrendQueryParams,
+  GetDashboardSalesTrendResponse,
   GetDashboardSummaryResponse,
 } from "@workspace/api-zod";
 import {
@@ -15,6 +17,7 @@ import {
   db,
 } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
 
@@ -89,6 +92,32 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       paidInvoicesThisMonth: Number(paidInvoices[0]?.count ?? 0),
     }),
   );
+});
+
+router.get("/dashboard/sales-trend", async (req, res): Promise<void> => {
+  const parsed = GetDashboardSalesTrendQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const { fromDate, toDate } = parsed.data;
+  if (!validCalendarDate(fromDate) || !validCalendarDate(toDate) || fromDate > toDate) {
+    res.status(400).json({ error: "Choose a valid sales date range" });
+    return;
+  }
+
+  const rows = await db.select({
+    date: invoicesTable.issueDate,
+    sales: sql<number>`coalesce(sum(${invoicesTable.total}), 0)::float8`,
+    invoiceCount: sql<number>`count(*)::int`,
+  }).from(invoicesTable).where(and(
+    eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+    sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid', 'overdue')`,
+    gte(invoicesTable.issueDate, fromDate),
+    lte(invoicesTable.issueDate, toDate),
+  )).groupBy(invoicesTable.issueDate).orderBy(invoicesTable.issueDate);
+
+  res.json(GetDashboardSalesTrendResponse.parse(rows));
 });
 
 router.get("/dashboard/activity", async (_req, res): Promise<void> => {

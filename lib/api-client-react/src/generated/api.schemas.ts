@@ -77,6 +77,13 @@ export interface DashboardSummary {
   paidInvoicesThisMonth: number;
 }
 
+export interface DashboardSalesTrendPoint {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string;
+  sales: number;
+  invoiceCount: number;
+}
+
 export type ActivityItemType = typeof ActivityItemType[keyof typeof ActivityItemType];
 
 
@@ -1283,6 +1290,17 @@ export interface ReportsOverview {
   customers: ReportCustomersSection;
   audit: ReportAuditSection;
 }
+
+export type GetDashboardSalesTrendParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+fromDate: string;
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+toDate: string;
+};
 
 export type GetReportsOverviewParams = {
 /**
