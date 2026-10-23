@@ -1361,11 +1361,6 @@ function InventoryPage() {
   const [form, setForm] = useState({ productId: '', warehouseId: '', movementType: 'stock_in', quantity: '', unitCost: '', reference: '', reason: '' });
   const productRows = summary.data?.products ?? products.data ?? [];
   const warehouseRows = summary.data?.warehouses ?? warehouses.data ?? [];
-  const openMovement = () => {
-    setSaved(false);
-    setForm((current) => ({ ...current, reference: generateInventoryMovementReference() }));
-    setMovementOpen(true);
-  };
   const suggestedUnitCost = (productId: string, warehouseId: string) => {
     const productBalances = (balances.data ?? []).filter((balance) => balance.productId === productId);
     const warehouseBalance = warehouseId
@@ -1386,6 +1381,24 @@ function InventoryPage() {
     return quantity > 0
       ? costedBalances.reduce((sum, balance) => sum + balance.quantity * balance.averageCost, 0) / quantity
       : undefined;
+  };
+  const openMovement = (productId?: string) => {
+    setSaved(false);
+    if (productId) {
+      const suggestedCost = suggestedUnitCost(productId, '');
+      setForm({
+        productId,
+        warehouseId: '',
+        movementType: 'stock_in',
+        quantity: '',
+        unitCost: suggestedCost == null ? '' : String(suggestedCost),
+        reference: generateInventoryMovementReference(),
+        reason: '',
+      });
+    } else {
+      setForm((current) => ({ ...current, reference: generateInventoryMovementReference() }));
+    }
+    setMovementOpen(true);
   };
   const filteredProducts = useMemo(
     () => productRows.filter((product) => `${product.sku} ${product.name}`.toLowerCase().includes(search.toLowerCase())),
@@ -1428,7 +1441,7 @@ function InventoryPage() {
         eyebrow="Operate / stock control"
         title="Inventory"
         description="See stock across every warehouse and make the next movement with confidence."
-        action={<Button onClick={openMovement} data-testid="button-record-movement"><Plus className="h-3.5 w-3.5" /> Record movement</Button>}
+        action={<Button onClick={() => openMovement()} data-testid="button-record-movement"><Plus className="h-3.5 w-3.5" /> Record movement</Button>}
       />
       {saved && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-movement-saved"><CheckCircle2 className="h-4 w-4" /> Movement recorded. Stock totals are up to date.</div>}
       {hasError ? <QueryError message="Inventory data is temporarily unavailable." /> : (
@@ -1448,15 +1461,15 @@ function InventoryPage() {
                 <div><h2 className="text-[13px] font-extrabold">Current stock</h2><p className="mt-1 text-[10px] text-muted-foreground">{filteredProducts.length} items visible</p></div>
                 <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Live balance</span>
               </div>
-              <table className="w-full min-w-[650px] text-left">
-                <thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-4 py-3 font-medium">Product</th><th className="px-3 py-3 font-medium">On hand</th><th className="px-3 py-3 font-medium">Reorder</th><th className="px-3 py-3 font-medium">Unit price</th><th className="px-4 py-3 font-medium">Signal</th></tr></thead>
+              <table className="w-full min-w-[760px] text-left">
+                <thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-4 py-3 font-medium">Product</th><th className="px-3 py-3 font-medium">On hand</th><th className="px-3 py-3 font-medium">Reorder</th><th className="px-3 py-3 font-medium">Unit price</th><th className="px-4 py-3 font-medium">Signal</th><th className="px-4 py-3 text-right font-medium">Action</th></tr></thead>
                 <tbody className="divide-y divide-border">
-                  {summary.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={5} className="px-4 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
+                  {summary.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={6} className="px-4 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
                   {!summary.isLoading && filteredProducts.map((product) => {
                     const low = product.stockOnHand <= product.reorderLevel;
-                    return <tr key={product.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-inventory-product-${product.id}`}><td className="px-4 py-3.5"><div className="font-bold">{product.name}</div><div className="mt-1 font-mono text-[9px] text-primary">{product.sku} · {product.unit}</div></td><td className={`px-3 py-3.5 font-mono font-bold ${low ? 'text-[#a86b1e]' : ''}`}>{product.stockOnHand}</td><td className="px-3 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-3 py-3.5 font-mono">{formatMoney(product.sellingPrice, currency)}</td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold ${low ? 'bg-amber-100 text-amber-700' : 'bg-accent/10 text-accent'}`} data-testid={`status-stock-${product.id}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{low ? 'Replenish' : 'Healthy'}</span></td></tr>;
+                    return <tr key={product.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-inventory-product-${product.id}`}><td className="px-4 py-3.5"><div className="font-bold">{product.name}</div><div className="mt-1 font-mono text-[9px] text-primary">{product.sku} · {product.unit}</div></td><td className={`px-3 py-3.5 font-mono font-bold ${low ? 'text-[#a86b1e]' : ''}`}>{product.stockOnHand}</td><td className="px-3 py-3.5 font-mono text-muted-foreground">{product.reorderLevel}</td><td className="px-3 py-3.5 font-mono">{formatMoney(product.sellingPrice, currency)}</td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-bold ${low ? 'bg-amber-100 text-amber-700' : 'bg-accent/10 text-accent'}`} data-testid={`status-stock-${product.id}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{low ? 'Replenish' : 'Healthy'}</span></td><td className="px-4 py-3 text-right"><Button variant={low ? 'primary' : 'secondary'} className="min-h-8 whitespace-nowrap px-2.5 text-[10px]" onClick={() => openMovement(product.id)} data-testid={`button-stock-in-${product.id}`}><Plus className="h-3 w-3" />{low ? 'Restock' : 'Stock in'}</Button></td></tr>;
                   })}
-                  {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={5}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={openMovement}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
+                  {!summary.isLoading && filteredProducts.length === 0 && <tr><td colSpan={6}><EmptyState icon={Boxes} title={search ? 'No matching stock' : 'No stock recorded'} description={search ? 'Try another SKU or product name.' : 'Record an opening balance or stock-in movement to see inventory here.'} action={!search ? <Button onClick={() => openMovement()}><Plus className="h-3.5 w-3.5" /> Record movement</Button> : undefined} /></td></tr>}
                 </tbody>
               </table>
             </TableFrame>
