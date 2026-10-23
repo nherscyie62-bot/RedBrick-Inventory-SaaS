@@ -94,6 +94,7 @@ export * from './reportReturnDisposition';
 export * from './reportReturnReason';
 export * from './reportReturnRow';
 export * from './reportReturnsSection';
+export * from './reportSalesAdjustments';
 export * from './reportSalesByCategory';
 export * from './reportSalesByCustomer';
 export * from './reportSalesByProduct';

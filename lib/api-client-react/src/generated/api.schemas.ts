@@ -995,6 +995,19 @@ export interface ReportKpis {
   postedPromotionCost: number;
 }
 
+export interface ReportSalesAdjustments {
+  /** Discounts on posted invoices issued in the selected period. These discounts are already reflected in posted sales. */
+  invoiceDiscounts: number;
+  /** Gross credit notes applied to invoices, counted by issue date. */
+  invoiceCredits: number;
+  /** Gross account-level credit notes, counted by issue date. */
+  accountCredits: number;
+  /** Credit note reversals, counted by reversal date and shown as a reduction to net credits. */
+  creditNoteReversals: number;
+  /** Invoice and account-level credit notes issued in the period less reversals recorded in the period. Excludes return credits. */
+  netCreditNotes: number;
+}
+
 export interface ReportSalesDaily {
   date: string;
   sales: number;
@@ -1043,6 +1056,7 @@ export interface ReportSalesBySalesperson {
 }
 
 export interface ReportSalesSection {
+  adjustments: ReportSalesAdjustments;
   trend: ReportSalesDaily[];
   byCustomer: ReportSalesByCustomer[];
   byProduct: ReportSalesByProduct[];

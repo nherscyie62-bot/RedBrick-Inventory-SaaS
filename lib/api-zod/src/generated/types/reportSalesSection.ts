@@ -5,6 +5,7 @@
  * Phase 0 contract for the RedBrick multi-tenant inventory SaaS.
  * OpenAPI spec version: 0.1.0
  */
+import type { ReportSalesAdjustments } from './reportSalesAdjustments';
 import type { ReportSalesByCategory } from './reportSalesByCategory';
 import type { ReportSalesByCustomer } from './reportSalesByCustomer';
 import type { ReportSalesByProduct } from './reportSalesByProduct';
@@ -13,6 +14,7 @@ import type { ReportSalesByWarehouse } from './reportSalesByWarehouse';
 import type { ReportSalesDaily } from './reportSalesDaily';
 
 export interface ReportSalesSection {
+  adjustments: ReportSalesAdjustments;
   trend: ReportSalesDaily[];
   byCustomer: ReportSalesByCustomer[];
   byProduct: ReportSalesByProduct[];

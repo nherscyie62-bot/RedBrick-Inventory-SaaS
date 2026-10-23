@@ -149,6 +149,13 @@ export const GetReportsOverviewResponse = zod.object({
   "postedPromotionCost": zod.number()
 }),
   "sales": zod.object({
+  "adjustments": zod.object({
+  "invoiceDiscounts": zod.number().describe('Discounts on posted invoices issued in the selected period. These discounts are already reflected in posted sales.'),
+  "invoiceCredits": zod.number().describe('Gross credit notes applied to invoices, counted by issue date.'),
+  "accountCredits": zod.number().describe('Gross account-level credit notes, counted by issue date.'),
+  "creditNoteReversals": zod.number().describe('Credit note reversals, counted by reversal date and shown as a reduction to net credits.'),
+  "netCreditNotes": zod.number().describe('Invoice and account-level credit notes issued in the period less reversals recorded in the period. Excludes return credits.')
+}),
   "trend": zod.array(zod.object({
   "date": zod.string(),
   "sales": zod.number(),

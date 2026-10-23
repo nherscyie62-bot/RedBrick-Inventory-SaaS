@@ -9,6 +9,7 @@ import {
   customerReturnLinesTable,
   customerReturnsTable,
   customersTable,
+  creditNotesTable,
   db,
   inventoryBalancesTable,
   inventoryMovementsTable,
@@ -123,6 +124,9 @@ router.get("/reports/overview", async (req, res): Promise<void> => {
     auditRows,
     auditCount,
     currentSales,
+    invoiceDiscountTotals,
+    creditNoteIssueTotals,
+    creditNoteReversalTotals,
   ] = await Promise.all([
     db.select({
       date: invoicesTable.issueDate,
@@ -483,6 +487,29 @@ router.get("/reports/overview", async (req, res): Promise<void> => {
       eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
       inArray(invoicesTable.status, POSTED_INVOICE_STATUSES),
     )),
+
+    db.select({
+      total: sql<number>`coalesce(sum(${invoicesTable.discountAmount}), 0)::float8`,
+    }).from(invoicesTable).where(periodSalesWhere),
+
+    db.select({
+      invoiceCredits: sql<number>`coalesce(sum(${creditNotesTable.amount}) filter (where ${creditNotesTable.applicationType} = 'invoice'), 0)::float8`,
+      accountCredits: sql<number>`coalesce(sum(${creditNotesTable.amount}) filter (where ${creditNotesTable.applicationType} = 'account'), 0)::float8`,
+    }).from(creditNotesTable).where(and(
+      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      gte(creditNotesTable.issueDate, fromDate),
+      lte(creditNotesTable.issueDate, toDate),
+    )),
+
+    db.select({
+      invoiceCredits: sql<number>`coalesce(sum(${creditNotesTable.amount}) filter (where ${creditNotesTable.applicationType} = 'invoice'), 0)::float8`,
+      accountCredits: sql<number>`coalesce(sum(${creditNotesTable.amount}) filter (where ${creditNotesTable.applicationType} = 'account'), 0)::float8`,
+    }).from(creditNotesTable).where(and(
+      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.status, "reversed"),
+      gte(creditNotesTable.reversedAt, fromTimestamp),
+      lte(creditNotesTable.reversedAt, throughTimestamp),
+    )),
   ]);
 
   const reasonQuantities = new Map(returnReasonLines.map((row) => [row.reason, numeric(row.quantity)]));
@@ -503,6 +530,9 @@ router.get("/reports/overview", async (req, res): Promise<void> => {
   const postedWriteoffCost = writeoffReasonHeaders.reduce((total, row) => total + numeric(row.totalCost), 0);
   const postedPromotionCost = promotionsByCampaign.reduce((total, row) => total + numeric(row.totalCost), 0);
   const returnCredits = returnReasonHeaders.reduce((total, row) => total + numeric(row.creditAmount), 0);
+  const invoiceCredits = numeric(creditNoteIssueTotals[0]?.invoiceCredits);
+  const accountCredits = numeric(creditNoteIssueTotals[0]?.accountCredits);
+  const creditNoteReversals = numeric(creditNoteReversalTotals[0]?.invoiceCredits) + numeric(creditNoteReversalTotals[0]?.accountCredits);
   const inventoryValue = inventoryByWarehouse.reduce((total, row) => total + numeric(row.stockValue), 0);
   const auditTotal = numeric(auditCount[0]?.total);
 
@@ -546,6 +576,13 @@ router.get("/reports/overview", async (req, res): Promise<void> => {
         salespersonId: row.salespersonId, salesperson: row.salesperson,
         sales: numeric(row.sales), invoiceCount: numeric(row.invoiceCount),
       })),
+      adjustments: {
+        invoiceDiscounts: numeric(invoiceDiscountTotals[0]?.total),
+        invoiceCredits,
+        accountCredits,
+        creditNoteReversals,
+        netCreditNotes: invoiceCredits + accountCredits - creditNoteReversals,
+      },
     },
     receivables: {
       includesOpeningBalances: true,

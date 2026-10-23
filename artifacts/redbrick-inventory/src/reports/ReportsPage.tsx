@@ -224,6 +224,25 @@ export default function ReportsPage() {
   const salesWarehouse = (data?.sales.byWarehouse ?? []) as unknown as ReportRows;
   const salesCategory = (data?.sales.byCategory ?? []) as unknown as ReportRows;
   const salesPeople = (data?.sales.bySalesperson ?? []) as unknown as ReportRows;
+  const file = (title: string) => `${safeFilePart(title)}-${range.fromDate}-to-${range.toDate}${title === "Audit" ? "-max-250" : ""}.csv`;
+  const adjustmentRows: ReportRows = data ? [
+    { adjustment: "Invoice discounts", amount: data.sales.adjustments.invoiceDiscounts, basis: "Posted invoices · issue date" },
+    { adjustment: "Invoice-applied credit notes", amount: data.sales.adjustments.invoiceCredits, basis: "Credit notes · issue date" },
+    { adjustment: "Account-level credit notes", amount: data.sales.adjustments.accountCredits, basis: "Credit notes · issue date" },
+    { adjustment: "Credit note reversal impact", amount: -data.sales.adjustments.creditNoteReversals, basis: "Reversals · reversal date" },
+    { adjustment: "Net credit-note impact", amount: data.sales.adjustments.netCreditNotes, basis: "Issued less reversed" },
+  ] : [];
+  const adjustmentColumns: ColumnDef[] = [
+    { key: "adjustment", label: "Adjustment" },
+    { key: "amount", label: "Amount (GHS)", kind: "currency" },
+    { key: "basis", label: "Date basis" },
+  ];
+  const adjustmentPanel = data ? <Panel title="Invoice discounts & credit notes" eyebrow="Selected period · GHS" action={<CsvButton rows={adjustmentRows} columns={adjustmentColumns} filename={file("invoice-discounts-credit-notes")} range={rangeParams} dark={isDark} />}>
+    <div className="space-y-1">
+      {adjustmentRows.map((row, index) => <div className="rb-watch-stat" key={`${String(row.adjustment)}-${index}`}><span>{String(row.adjustment)} <small>· {String(row.basis)}</small></span><strong>{formatMoney(Number(row.amount), data.currency)}</strong></div>)}
+    </div>
+    <p className="rb-support-note">Invoice discounts are already reflected in posted sales. Return credits are reported separately under Returns and are not included in credit-note totals.</p>
+  </Panel> : null;
   const receivableStatus = (data?.receivables.byStatus ?? []) as unknown as ReportRows;
   const receivableInvoices = (data?.receivables.openInvoices ?? []) as unknown as ReportRows;
   const openInvoiceCount = (data?.receivables.byStatus ?? [])
@@ -243,7 +262,6 @@ export default function ReportsPage() {
   const promoItems = (data?.promotions.items ?? []) as unknown as ReportRows;
   const customerRows = (data?.customers.performance ?? []) as unknown as ReportRows;
   const auditRows = (data?.audit.items ?? []) as unknown as ReportRows;
-  const file = (title: string) => `${safeFilePart(title)}-${range.fromDate}-to-${range.toDate}${title === "Audit" ? "-max-250" : ""}.csv`;
   const reportTitle = NAV_ITEMS.find((item) => item.key === view)?.label ?? "Overview";
   const reportSubtitle = view === "overview" ? "A clear read on sales, stock and money owed." : `${reportTitle} across ${formatDate(range.fromDate, true)} – ${formatDate(range.toDate, true)}.`;
   const trendChart = <Panel title="Posted sales trend" eyebrow="Sales · GHS" action={<CsvButton rows={trendRows} columns={trendColumns} filename={file("posted-sales-trend")} range={rangeParams} dark={isDark} />}>
@@ -256,7 +274,7 @@ export default function ReportsPage() {
       <Area type="monotone" dataKey="sales" name="Posted sales" fill="url(#redbrickSalesFill)" stroke={CHART_COLORS.red} strokeWidth={2.5} activeDot={{ r: 4, fill: CHART_COLORS.red, stroke: isDark ? "#1c292d" : "#fff", strokeWidth: 2 }} isAnimationActive={false} />
     </AreaChart></ResponsiveContainer></div> : <EmptyState title="No posted sales in this period" detail="Posted invoice values will appear here. Returns are shown separately as credits." />}
   </Panel>;
-  const trendPanel = <div className="space-y-4">{trendChart}<Panel title="Sales dimensions" eyebrow="Compare posted invoice values">
+  const trendPanel = <div className="space-y-4">{trendChart}{adjustmentPanel}<Panel title="Sales dimensions" eyebrow="Compare posted invoice values">
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
       <Breakdown title="By customer" rows={salesCustomer} columns={[{ key: "customerName", label: "Customer" }, { key: "customerCode", label: "Code" }, { key: "sales", label: "Posted sales", kind: "currency" }, { key: "invoiceCount", label: "Invoices", kind: "quantity" }]} labelKey="customerName" valueKey="sales" range={rangeParams} dark={isDark} filename={file("sales-by-customer")} />
       <Breakdown title="By product" rows={salesProduct} columns={[{ key: "productName", label: "Product" }, { key: "sku", label: "SKU" }, { key: "category", label: "Category" }, { key: "quantity", label: "Quantity", kind: "quantity" }, { key: "sales", label: "Posted sales", kind: "currency" }, { key: "invoiceCount", label: "Invoices", kind: "quantity" }]} labelKey="productName" valueKey="sales" range={rangeParams} dark={isDark} filename={file("sales-by-product")} />
@@ -269,7 +287,7 @@ export default function ReportsPage() {
   const reportContent = () => {
     if (!data) return null;
     switch (view) {
-      case "sales": return <div className="space-y-4">{trendChart}<Panel title="Posted sales by dimension" eyebrow="All available breakdowns"><div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      case "sales": return <div className="space-y-4">{trendChart}{adjustmentPanel}<Panel title="Posted sales by dimension" eyebrow="All available breakdowns"><div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <ReportTablePanel title="Customers" rows={salesCustomer} columns={[{ key: "customerName", label: "Customer" }, { key: "customerCode", label: "Code" }, { key: "sales", label: "Sales", kind: "currency" }, { key: "invoiceCount", label: "Invoices", kind: "quantity" }]} range={rangeParams} dark={isDark} filename={file("sales-by-customer")} />
         <ReportTablePanel title="Products" rows={salesProduct} columns={[{ key: "productName", label: "Product" }, { key: "sku", label: "SKU" }, { key: "category", label: "Category" }, { key: "quantity", label: "Quantity", kind: "quantity" }, { key: "sales", label: "Sales", kind: "currency" }, { key: "invoiceCount", label: "Invoices", kind: "quantity" }]} range={rangeParams} dark={isDark} filename={file("sales-by-product")} />
         <ReportTablePanel title="Warehouses" rows={salesWarehouse} columns={[{ key: "warehouseName", label: "Warehouse" }, { key: "warehouseCode", label: "Code" }, { key: "sales", label: "Sales", kind: "currency" }, { key: "invoiceCount", label: "Invoices", kind: "quantity" }]} range={rangeParams} dark={isDark} filename={file("sales-by-warehouse")} />

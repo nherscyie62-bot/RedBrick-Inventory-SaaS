@@ -2136,6 +2136,8 @@ components:
     ReportSalesSection:
       type: object
       properties:
+        adjustments:
+          $ref: "#/components/schemas/ReportSalesAdjustments"
         trend:
           type: array
           items: { $ref: "#/components/schemas/ReportSalesDaily" }
@@ -2154,7 +2156,27 @@ components:
         bySalesperson:
           type: array
           items: { $ref: "#/components/schemas/ReportSalesBySalesperson" }
-      required: [trend, byCustomer, byProduct, byWarehouse, byCategory, bySalesperson]
+      required: [adjustments, trend, byCustomer, byProduct, byWarehouse, byCategory, bySalesperson]
+
+    ReportSalesAdjustments:
+      type: object
+      properties:
+        invoiceDiscounts:
+          type: number
+          description: Discounts on posted invoices issued in the selected period. These discounts are already reflected in posted sales.
+        invoiceCredits:
+          type: number
+          description: Gross credit notes applied to invoices, counted by issue date.
+        accountCredits:
+          type: number
+          description: Gross account-level credit notes, counted by issue date.
+        creditNoteReversals:
+          type: number
+          description: Credit note reversals, counted by reversal date and shown as a reduction to net credits.
+        netCreditNotes:
+          type: number
+          description: Invoice and account-level credit notes issued in the period less reversals recorded in the period. Excludes return credits.
+      required: [invoiceDiscounts, invoiceCredits, accountCredits, creditNoteReversals, netCreditNotes]
 
     ReportReceivableStatus:
       type: object
