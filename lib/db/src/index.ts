@@ -5,12 +5,14 @@ import * as schema from "./schema";
 const { Pool } = pg;
 const isVercel = process.env.VERCEL === "1";
 const connectionString = isVercel
-  ? process.env.SUPABASE_DATABASE_URL
+  ? process.env.POSTGRES_URL ?? process.env.POSTGRES_PRISMA_URL
   : process.env.DATABASE_URL;
 
 if (!connectionString) {
   throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
+    isVercel
+      ? "POSTGRES_URL must be set by the Supabase Vercel integration."
+      : "DATABASE_URL must be set. Did you forget to provision a database?",
   );
 }
 

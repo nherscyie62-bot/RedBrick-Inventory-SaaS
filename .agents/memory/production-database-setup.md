@@ -19,4 +19,4 @@ Prefer connecting the existing Supabase project to the existing Vercel project t
 
 **Why:** The Vercel integration can sync database variables into linked Vercel projects, while credentials remain outside the Replit agent's view.
 
-**How to apply:** After linking, inspect variable names only and map the API's server-side connection setting to the pooler variable supplied by the integration.
+**How to apply:** After linking, inspect variable names only and map the API's server-side connection setting to `POSTGRES_URL` or `POSTGRES_PRISMA_URL`; do not use the direct IPv6 URI.

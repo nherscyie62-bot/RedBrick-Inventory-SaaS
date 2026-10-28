@@ -26,7 +26,7 @@ PostgreSQL
 
 Replit development and preview use the provided PostgreSQL database through Drizzle.
 Production is being prepared as a Vercel multi-service deployment: the Vite web app serves `/`, and the Express API serves `/api/*`.
-The Vercel API uses Supabase PostgreSQL through the server-only `SUPABASE_DATABASE_URL`; Replit continues using its own `DATABASE_URL`.
+The Vercel API uses Supabase PostgreSQL through the server-only pooled `POSTGRES_URL` (or `POSTGRES_PRISMA_URL`) synced by the Vercel integration; Replit continues using its own `DATABASE_URL`.
 Vercel uses private Blob storage for new uploads while Replit uses App Storage. Existing Replit evidence files require an explicit migration before Vercel can serve them.
 
 ## Architectural decisions
