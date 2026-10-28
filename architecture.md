@@ -24,7 +24,10 @@ PostgreSQL
 - Database schema: `lib/db/src/schema/`
 - Shared client/Zod types: generated from the OpenAPI contract
 
-The workspace currently uses the provided PostgreSQL database through Drizzle for a self-contained development and preview environment. The PRD's Supabase services remain explicit future integration points; provider-specific behavior must stay behind server-side boundaries.
+Replit development and preview use the provided PostgreSQL database through Drizzle.
+Production is being prepared as a Vercel multi-service deployment: the Vite web app serves `/`, and the Express API serves `/api/*`.
+The Vercel API uses Supabase PostgreSQL through the server-only `SUPABASE_DATABASE_URL`; Replit continues using its own `DATABASE_URL`.
+Vercel uses private Blob storage for new uploads while Replit uses App Storage. Existing Replit evidence files require an explicit migration before Vercel can serve them.
 
 ## Architectural decisions
 
