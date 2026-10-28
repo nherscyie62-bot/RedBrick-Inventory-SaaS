@@ -31,6 +31,17 @@ export interface TenantContext {
   currentUser: CurrentUser;
 }
 
+export interface TenantInvitationInput {
+  email: string;
+  redirectUrl: string;
+}
+
+export interface TenantInvitation {
+  id: string;
+  email: string;
+  status: string;
+}
+
 export interface TenantSettings {
   id: string;
   tenantId: string;

@@ -40,6 +40,21 @@ export const GetTenantContextResponse = zod.object({
 
 
 /**
+ * @summary Invite a user to the workspace
+ */
+export const CreateTenantInvitationBody = zod.object({
+  "email": zod.string().email(),
+  "redirectUrl": zod.string().url()
+})
+
+export const CreateTenantInvitationResponse = zod.object({
+  "id": zod.string(),
+  "email": zod.string().email(),
+  "status": zod.string()
+})
+
+
+/**
  * @summary Get tenant settings
  */
 export const GetTenantSettingsResponse = zod.object({

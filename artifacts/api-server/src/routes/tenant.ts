@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import {
+  CreateTenantInvitationBody,
+  CreateTenantInvitationResponse,
   GetTenantContextResponse,
   GetTenantSettingsResponse,
   UpdateTenantSettingsBody,
@@ -54,13 +56,103 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
       activeModules: tenant[0].activeModules,
       currentUser: {
         id: profile[0].id,
-        name: profile[0].name,
-        email: profile[0].email,
-        role: profile[0].role,
-        permissions: profile[0].permissions,
+        name: res.locals.identityName ?? profile[0].name,
+        email: res.locals.identityEmail ?? profile[0].email,
+        role: res.locals.identityRole ?? profile[0].role,
+        permissions: res.locals.identityPermissions ?? profile[0].permissions,
       },
     }),
   );
+});
+
+router.post("/tenant/invitations", async (req, res): Promise<void> => {
+  if (res.locals.isWorkspaceOwner !== true) {
+    res.status(403).json({ error: "Only the workspace owner can invite users" });
+    return;
+  }
+
+  const parsed = CreateTenantInvitationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  let redirectUrl: URL;
+  try {
+    redirectUrl = new URL(parsed.data.redirectUrl);
+  } catch {
+    res.status(400).json({ error: "Invitation redirect must be a valid URL" });
+    return;
+  }
+  if (
+    redirectUrl.host !== req.get("host")
+    || !redirectUrl.pathname.endsWith("/sign-up")
+  ) {
+    res.status(400).json({ error: "Invitation redirect must return to this workspace" });
+    return;
+  }
+
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) {
+    req.log.error("Clerk server key is not configured for invitations");
+    res.status(503).json({ error: "Invitations are temporarily unavailable" });
+    return;
+  }
+
+  const email = parsed.data.email.trim().toLowerCase();
+  let response: Response;
+  try {
+    response = await fetch("https://api.clerk.com/v1/invitations", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email_address: email,
+        redirect_url: redirectUrl.toString(),
+        public_metadata: {
+          redbrickTenantId: REDBRICK_TENANT_ID,
+          redbrickRole: "member",
+          redbrickInviteEmail: email,
+        },
+        notify: true,
+      }),
+    });
+  } catch (error) {
+    req.log.error({ err: error }, "Clerk invitation request failed");
+    res.status(502).json({ error: "The invitation could not be sent" });
+    return;
+  }
+
+  const invitation = await response.json().catch(() => null) as
+    | { id?: unknown; email_address?: unknown; status?: unknown }
+    | null;
+  if (!response.ok) {
+    req.log.warn({ statusCode: response.status }, "Clerk rejected a workspace invitation");
+    const status = [400, 409, 422].includes(response.status) ? 409 : 502;
+    res.status(status).json({
+      error: status === 409
+        ? "This email already has an account or an active invitation"
+        : "The invitation could not be sent",
+    });
+    return;
+  }
+  if (
+    typeof invitation?.id !== "string"
+    || typeof invitation.email_address !== "string"
+    || typeof invitation.status !== "string"
+  ) {
+    req.log.error("Clerk returned an incomplete invitation response");
+    res.status(502).json({ error: "The invitation could not be confirmed" });
+    return;
+  }
+
+  res.status(201).json(CreateTenantInvitationResponse.parse({
+    id: invitation.id,
+    email: invitation.email_address,
+    status: invitation.status,
+  }));
 });
 
 router.get("/tenant/settings", async (_req, res): Promise<void> => {

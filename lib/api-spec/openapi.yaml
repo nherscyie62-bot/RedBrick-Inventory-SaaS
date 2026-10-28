@@ -49,6 +49,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/TenantContext"
 
+  /tenant/invitations:
+    post:
+      operationId: createTenantInvitation
+      tags: [tenant]
+      summary: Invite a user to the workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantInvitationInput"
+      responses:
+        "201":
+          description: Invitation sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantInvitation"
+
   /tenant/settings:
     get:
       operationId: getTenantSettings
@@ -1017,6 +1036,29 @@ components:
           items:
             type: string
       required: [id, name, email, role, permissions]
+
+    TenantInvitationInput:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        redirectUrl:
+          type: string
+          format: uri
+      required: [email, redirectUrl]
+
+    TenantInvitation:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        status:
+          type: string
+      required: [id, email, status]
 
     TenantSettings:
       type: object

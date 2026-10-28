@@ -114,6 +114,8 @@ export * from './returnLineInputDisposition';
 export * from './statementEntry';
 export * from './statementEntryType';
 export * from './tenantContext';
+export * from './tenantInvitation';
+export * from './tenantInvitationInput';
 export * from './tenantSettings';
 export * from './tenantSettingsUpdate';
 export * from './uploadUrlRequest';

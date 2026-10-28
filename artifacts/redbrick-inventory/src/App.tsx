@@ -61,6 +61,7 @@ import {
   getListProductsQueryKey,
   getListWarehousesQueryKey,
   useCreateInventoryMovement,
+  useCreateTenantInvitation,
   useCreateCustomer,
   useCreateProduct,
   useCreateWarehouse,
@@ -1734,13 +1735,75 @@ function InvoicesPage() {
 }
 function SettingsPage() {
   const settings = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const update = useUpdateTenantSettings();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Record<string, string | number | boolean> | null>(null);
   const current = form ?? (settings.data ? { tradingName: settings.data.tradingName, address: settings.data.address, phone: settings.data.phone, email: settings.data.email, invoicePrefix: settings.data.invoicePrefix, defaultPaymentTerms: settings.data.defaultPaymentTerms, primaryColor: settings.data.primaryColor, secondaryColor: settings.data.secondaryColor, negativeInventoryEnabled: settings.data.negativeInventoryEnabled } : null);
   const setValue = (key: string, value: string | number | boolean) => setForm({ ...(current ?? {}), [key]: value });
   const save = (event: FormEvent) => { event.preventDefault(); if (!current) return; update.mutate({ data: current as never }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setForm(null); } }); };
-  return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />{settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div> : <form id="settings-form" onSubmit={save} className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6"><div className="mb-6 border-b border-border pb-4"><h2 className="text-sm font-extrabold">Business identity</h2><p className="mt-1 text-[11px] text-muted-foreground">These details anchor invoices and internal views.</p></div><div className="grid gap-4 sm:grid-cols-2"><Field label="Trading name" required value={String(current?.tradingName ?? '')} onChange={(event) => setValue('tradingName', event.target.value)} /><Field label="Invoice prefix" required value={String(current?.invoicePrefix ?? '')} onChange={(event) => setValue('invoicePrefix', event.target.value)} /><Field label="Phone" value={String(current?.phone ?? '')} onChange={(event) => setValue('phone', event.target.value)} /><Field label="Email" type="email" value={String(current?.email ?? '')} onChange={(event) => setValue('email', event.target.value)} /></div><label className="mt-4 block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Address</span><textarea value={String(current?.address ?? '')} onChange={(event) => setValue('address', event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" /></label><div className="mt-7 border-t border-border pt-5"><h2 className="text-sm font-extrabold">Operating defaults</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Default payment terms (days)" type="number" min="0" value={String(current?.defaultPaymentTerms ?? 0)} onChange={(event) => setValue('defaultPaymentTerms', Number(event.target.value))} /><Field label="Currency" value={settings.data?.currency ?? 'GHS'} disabled /></div><label className="mt-5 flex items-center gap-3 text-[12px] font-semibold"><input type="checkbox" checked={Boolean(current?.negativeInventoryEnabled)} onChange={(event) => setValue('negativeInventoryEnabled', event.target.checked)} className="h-4 w-4 accent-primary" /> Allow inventory to go below zero</label></div>{update.isError && <div className="mt-5"><QueryError message="Changes could not be saved. Try again." /></div>}{!update.isError && !update.isPending && form === null && <div className="mt-5 flex items-center gap-2 text-[11px] text-accent"><Check className="h-3.5 w-3.5" /> All changes are saved.</div>}</section><aside className="space-y-5"><section className="rounded-xl border border-border bg-card p-5 shadow-xs"><div className="mb-5"><h2 className="text-sm font-extrabold">Brand colors</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Used in your tenant-facing documents and workspace identity.</p></div><div className="space-y-4"><ColorField label="Primary color" value={String(current?.primaryColor ?? '#d84a3f')} onChange={(value) => setValue('primaryColor', value)} /><ColorField label="Secondary color" value={String(current?.secondaryColor ?? '#1f2937')} onChange={(value) => setValue('secondaryColor', value)} /></div><div className="mt-6 overflow-hidden rounded-xl border border-border"><div className="h-14 bg-primary" /><div className="flex items-center gap-3 bg-card p-3"><LogoMark compact /><div className="text-[11px] font-bold">Document preview</div></div></div></section><section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section></aside></form>}</div>;
+  return (
+    <div className="rb-enter">
+      <PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />
+      {settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? (
+        <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div>
+      ) : current ? (
+        <>
+          <form id="settings-form" onSubmit={save} className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]">
+            <section className="rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6">
+              <div className="mb-6 border-b border-border pb-4"><h2 className="text-sm font-extrabold">Business identity</h2><p className="mt-1 text-[11px] text-muted-foreground">These details anchor invoices and internal views.</p></div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Trading name" required value={String(current.tradingName ?? '')} onChange={(event) => setValue('tradingName', event.target.value)} />
+                <Field label="Invoice prefix" required value={String(current.invoicePrefix ?? '')} onChange={(event) => setValue('invoicePrefix', event.target.value)} />
+                <Field label="Phone" value={String(current.phone ?? '')} onChange={(event) => setValue('phone', event.target.value)} />
+                <Field label="Email" type="email" value={String(current.email ?? '')} onChange={(event) => setValue('email', event.target.value)} />
+              </div>
+              <label className="mt-4 block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Address</span><textarea value={String(current.address ?? '')} onChange={(event) => setValue('address', event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-input bg-background px-3 py-2.5 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" /></label>
+              <div className="mt-7 border-t border-border pt-5"><h2 className="text-sm font-extrabold">Operating defaults</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Field label="Default payment terms (days)" type="number" min="0" value={String(current.defaultPaymentTerms ?? 0)} onChange={(event) => setValue('defaultPaymentTerms', Number(event.target.value))} /><Field label="Currency" value={settings.data?.currency ?? 'GHS'} disabled /></div><label className="mt-5 flex items-center gap-3 text-[12px] font-semibold"><input type="checkbox" checked={Boolean(current.negativeInventoryEnabled)} onChange={(event) => setValue('negativeInventoryEnabled', event.target.checked)} className="h-4 w-4 accent-primary" /> Allow inventory to go below zero</label></div>
+              {update.isError && <div className="mt-5"><QueryError message="Changes could not be saved. Try again." /></div>}
+              {!update.isError && !update.isPending && form === null && <div className="mt-5 flex items-center gap-2 text-[11px] text-accent"><Check className="h-3.5 w-3.5" /> All changes are saved.</div>}
+            </section>
+            <aside className="space-y-5">
+              <section className="rounded-xl border border-border bg-card p-5 shadow-xs"><div className="mb-5"><h2 className="text-sm font-extrabold">Brand colors</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Used in your tenant-facing documents and workspace identity.</p></div><div className="space-y-4"><ColorField label="Primary color" value={String(current.primaryColor ?? '#d84a3f')} onChange={(value) => setValue('primaryColor', value)} /><ColorField label="Secondary color" value={String(current.secondaryColor ?? '#1f2937')} onChange={(value) => setValue('secondaryColor', value)} /></div><div className="mt-6 overflow-hidden rounded-xl border border-border"><div className="h-14 bg-primary" /><div className="flex items-center gap-3 bg-card p-3"><LogoMark compact /><div className="text-[11px] font-bold">Document preview</div></div></div></section>
+              <section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section>
+            </aside>
+          </form>
+          {tenant.data?.currentUser.role === 'Tenant Owner' && <TeamInvitationPanel />}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function TeamInvitationPanel() {
+  const invitation = useCreateTenantInvitation();
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const sendInvite = (event: FormEvent) => {
+    event.preventDefault();
+    setSentTo('');
+    const redirectUrl = new URL(`${basePath}/sign-up`, window.location.origin).toString();
+    invitation.mutate(
+      { data: { email: email.trim().toLowerCase(), redirectUrl } },
+      { onSuccess: (result) => { setSentTo(result.email); setEmail(''); } },
+    );
+  };
+
+  return (
+    <section className="mt-5 rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6">
+      <div className="flex items-start gap-3">
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Users className="h-4 w-4" /></div>
+        <div><h2 className="text-sm font-extrabold">Team access</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted-foreground">Invite a teammate by email. They can create an account only through the one-time invitation link.</p></div>
+      </div>
+      <form onSubmit={sendInvite} className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="w-full max-w-md"><Field label="Teammate email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>
+        <Button type="submit" disabled={invitation.isPending || !email.trim()} data-testid="button-send-team-invitation"><Users className="h-3.5 w-3.5" />{invitation.isPending ? 'Sending…' : 'Send invitation'}</Button>
+      </form>
+      {sentTo && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">Invitation sent to {sentTo}.</p>}
+      {invitation.isError && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">Could not send the invitation. Check the email or whether an account or invitation already exists.</p>}
+      <p className="mt-4 text-[10px] leading-5 text-muted-foreground">New team members are invited as workspace members. Only the owner can send invitations.</p>
+    </section>
+  );
 }
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
@@ -1751,7 +1814,7 @@ function LandingPage() {
   return (
     <div className="rb-noise flex min-h-[100dvh] items-center justify-center bg-[#e9e3d8] px-4 py-8">
       <div className="w-full max-w-[440px] rb-enter">
-        <SignIn routing="hash" signUpUrl={`${basePath}/sign-up`} />
+        <SignIn routing="hash" />
       </div>
     </div>
   );
@@ -1760,12 +1823,25 @@ function LandingPage() {
 function ClerkSignInPage() {
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+      <SignIn routing="path" path={`${basePath}/sign-in`} />
     </div>
   );
 }
 
 function ClerkSignUpPage() {
+  const invitationTicket = new URLSearchParams(window.location.search).get("__clerk_ticket");
+  if (!invitationTicket) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
+        <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
+          <LogoMark compact />
+          <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">This workspace is invite-only</h1>
+          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Ask the workspace owner to send you an invitation. If you already received one, open the link in that email.</p>
+          <Link href="/sign-in" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[12px] font-bold text-primary-foreground">Back to sign in</Link>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
       <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
@@ -1915,10 +1991,9 @@ function App() {
         proxyUrl={clerkProxyUrl}
         appearance={clerkAppearance}
         signInUrl={`${basePath}/sign-in`}
-        signUpUrl={`${basePath}/sign-up`}
         localization={{
           signIn: { start: { title: 'Welcome back', subtitle: 'Sign in to access your workspace' } },
-          signUp: { start: { title: 'Create your workspace', subtitle: 'Start operating with more clarity' } },
+          signUp: { start: { title: 'Join your workspace', subtitle: 'Complete your invitation to continue' } },
         }}
       >
         <QueryClientProvider client={queryClient}>
