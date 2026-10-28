@@ -9,3 +9,4 @@
 - [Product archive policy](product-archive-policy.md) — archive products instead of hard-deleting them; retain stock and historical transaction links.
 - [Warehouse archive policy](warehouse-archive-policy.md) — warehouse deletion deactivates locations and preserves stock, invoice, and movement history.
 - [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.
+- [Production database setup](production-database-setup.md) — start Supabase empty; do not copy development records. Use a pooler rather than the IPv6-only direct endpoint.
