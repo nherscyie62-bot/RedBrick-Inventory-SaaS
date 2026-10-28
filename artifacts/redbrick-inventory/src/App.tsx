@@ -1748,42 +1748,10 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 }
 
 function LandingPage() {
-  const [, setLocation] = useLocation();
   return (
-    <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]">
-      <div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
-        <LogoMark />
-        <div className="max-w-md">
-          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div>
-          <h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">
-            Keep the<br /><span className="text-primary">whole yard</span><br />in view.
-          </h1>
-          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">
-            RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.
-          </p>
-        </div>
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35">
-          <span>RB / 01</span><span>Built for the floor</span>
-        </div>
-      </div>
-      <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
-        <div className="w-full max-w-[430px] rb-enter">
-          <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
-          <div className="mb-8">
-            <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">RedBrick Operations</div>
-            <h2 className="text-4xl font-extrabold tracking-[-0.07em]">A clearer day<br />starts here.</h2>
-            <p className="mt-4 text-[13px] leading-6 text-muted-foreground">Manage your inventory, sales, receivables, and warehouse work from one tenant-aware workspace.</p>
-          </div>
-          <div className="grid gap-3">
-            <Button className="h-11 w-full" onClick={() => setLocation('/sign-in')} data-testid="button-landing-sign-in">Sign in to your workspace <ArrowUpRight className="h-4 w-4" /></Button>
-            <button onClick={() => setLocation('/sign-up')} className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-card text-[12px] font-bold transition-colors hover:bg-muted" data-testid="button-landing-sign-up">Create a workspace <ChevronRight className="h-3.5 w-3.5" /></button>
-          </div>
-          <div className="mt-8 grid gap-2 text-[11px] text-muted-foreground">
-            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Tenant-scoped by design</div>
-            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Inventory-ledger ready</div>
-            <div className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-accent" /> Built for growing operations teams</div>
-          </div>
-        </div>
+    <div className="rb-noise flex min-h-[100dvh] items-center justify-center bg-[#e9e3d8] px-4 py-8">
+      <div className="w-full max-w-[440px] rb-enter">
+        <SignIn routing="hash" signUpUrl={`${basePath}/sign-up`} />
       </div>
     </div>
   );
