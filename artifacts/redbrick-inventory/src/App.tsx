@@ -1869,8 +1869,8 @@ function LoginPage() {
             <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
           </div>
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Work email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" />
-            <Field label="Password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" />
+            <Field label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" />
+            <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" />
             <div className="flex justify-end"><button type="button" onClick={() => void sendPasswordReset()} disabled={pending} className="text-[11px] font-bold text-primary hover:underline disabled:opacity-50" data-testid="button-forgot-password">Forgot password?</button></div>
             {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">{error}</p>}
             {status && <p role="status" className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] leading-5 text-accent" data-testid="status-password-reset">{status}</p>}
