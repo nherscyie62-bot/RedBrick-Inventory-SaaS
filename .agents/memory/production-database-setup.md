@@ -14,3 +14,9 @@ Use a Supabase pooler URI for setup from this environment rather than the direct
 **Why:** The direct endpoint resolved only to IPv6, while repeated PostgreSQL connections failed with ENOTFOUND even though an independent DNS lookup succeeded. No Supabase schema writes were performed.
 
 **How to apply:** Request an updated URI through the secure secrets flow; never print credentials or a connection string. Confirm connectivity and inspect existing tables before creating schema.
+
+Prefer connecting the existing Supabase project to the existing Vercel project through Supabase's Vercel integration for runtime environment-variable sync. GitHub linking is for repository/branch deployment workflows, not for granting Replit access to database credentials.
+
+**Why:** The Vercel integration can sync database variables into linked Vercel projects, while credentials remain outside the Replit agent's view.
+
+**How to apply:** After linking, inspect variable names only and map the API's server-side connection setting to the pooler variable supplied by the integration.
