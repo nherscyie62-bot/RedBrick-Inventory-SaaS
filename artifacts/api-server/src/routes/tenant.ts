@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   CreateTenantInvitationBody,
   CreateTenantInvitationResponse,
@@ -11,6 +11,7 @@ import {
 import {
   db,
   profilesTable,
+  tenantMembershipsTable,
   tenantSettingsTable,
   tenantsTable,
   warehousesTable,
@@ -20,6 +21,7 @@ import {
   REDBRICK_CURRENCY,
   REDBRICK_TENANT_ID,
 } from "../lib/tenant";
+import { getSupabaseAdminClient } from "../lib/supabase";
 
 const router: IRouter = Router();
 
@@ -92,66 +94,146 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     return;
   }
 
-  const secretKey = process.env.CLERK_SECRET_KEY;
-  if (!secretKey) {
-    req.log.error("Clerk server key is not configured for invitations");
+  let supabaseAdmin;
+  try {
+    supabaseAdmin = getSupabaseAdminClient();
+  } catch (error) {
+    req.log.error({ err: error }, "Supabase admin client is not configured");
     res.status(503).json({ error: "Invitations are temporarily unavailable" });
     return;
   }
 
   const email = parsed.data.email.trim().toLowerCase();
-  let response: Response;
-  try {
-    response = await fetch("https://api.clerk.com/v1/invitations", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email_address: email,
-        redirect_url: redirectUrl.toString(),
-        public_metadata: {
-          redbrickTenantId: REDBRICK_TENANT_ID,
-          redbrickRole: "member",
-          redbrickInviteEmail: email,
-        },
-        notify: true,
-      }),
-    });
-  } catch (error) {
-    req.log.error({ err: error }, "Clerk invitation request failed");
-    res.status(502).json({ error: "The invitation could not be sent" });
+  if (email === process.env.REDBRICK_OWNER_EMAIL?.trim().toLowerCase()) {
+    res.status(409).json({ error: "The workspace owner already has access" });
     return;
   }
 
-  const invitation = await response.json().catch(() => null) as
-    | { id?: unknown; email_address?: unknown; status?: unknown }
-    | null;
-  if (!response.ok) {
-    req.log.warn({ statusCode: response.status }, "Clerk rejected a workspace invitation");
-    const status = [400, 409, 422].includes(response.status) ? 409 : 502;
-    res.status(status).json({
-      error: status === 409
-        ? "This email already has an account or an active invitation"
-        : "The invitation could not be sent",
+  const [existingProfile] = await db
+    .select({
+      id: profilesTable.id,
+      authProviderId: profilesTable.authProviderId,
+      role: profilesTable.role,
+      name: profilesTable.name,
+      permissions: profilesTable.permissions,
+    })
+    .from(profilesTable)
+    .where(eq(profilesTable.email, email))
+    .limit(1);
+  if (existingProfile?.role === "Tenant Owner") {
+    res.status(409).json({ error: "The workspace owner already has access" });
+    return;
+  }
+
+  const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(
+    email,
+    {
+      redirectTo: redirectUrl.toString(),
+    },
+  );
+  if (error || !data.user) {
+    const message = error?.message.toLowerCase() ?? "";
+    const isConflict =
+      error?.code === "email_exists" ||
+      error?.code === "user_already_exists" ||
+      message.includes("already registered") ||
+      message.includes("already exists");
+    req.log.warn(
+      { code: error?.code, status: error?.status },
+      "Supabase rejected a workspace invitation",
+    );
+    const isRedirectError =
+      error?.code === "redirect_url_not_allowed" ||
+      message.includes("redirect url");
+    res.status(isRedirectError ? 400 : isConflict ? 409 : 502).json({
+      error: isRedirectError
+        ? "Add this app URL to the Supabase Auth redirect allowlist"
+        : isConflict
+          ? "This email already has an account or an active invitation"
+          : "The invitation could not be sent",
     });
     return;
   }
-  if (
-    typeof invitation?.id !== "string"
-    || typeof invitation.email_address !== "string"
-    || typeof invitation.status !== "string"
-  ) {
-    req.log.error("Clerk returned an incomplete invitation response");
-    res.status(502).json({ error: "The invitation could not be confirmed" });
+
+  const { error: metadataError } =
+    await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
+      app_metadata: {
+        ...(data.user.app_metadata ?? {}),
+        redbrickTenantId: REDBRICK_TENANT_ID,
+        redbrickRole: "member",
+      },
+    });
+  if (metadataError) {
+    req.log.error(
+      { code: metadataError.code },
+      "Could not securely mark the invited Supabase account",
+    );
+    res.status(502).json({
+      error: "The invitation could not be fully set up. Contact the owner.",
+    });
     return;
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      const [linked] = existingProfile
+        ? await tx
+            .update(profilesTable)
+            .set({ authProviderId: data.user.id })
+            .where(eq(profilesTable.id, existingProfile.id))
+            .returning({ id: profilesTable.id })
+        : await tx
+            .insert(profilesTable)
+            .values({
+              authProviderId: data.user!.id,
+              name: email.split("@")[0] || "Workspace member",
+              email,
+              role: "Workspace Member",
+              permissions: [
+                "dashboard.view",
+                "customers.view",
+                "customers.create",
+                "products.view",
+                "products.create",
+                "warehouses.view",
+                "warehouses.create",
+              ],
+            })
+            .onConflictDoNothing()
+            .returning({ id: profilesTable.id });
+      const profileId = linked?.id ?? existingProfile?.id;
+      if (!profileId) throw new Error("Could not create workspace profile");
+
+      const [membership] = await tx
+        .select({ id: tenantMembershipsTable.id })
+        .from(tenantMembershipsTable)
+        .where(
+          and(
+            eq(tenantMembershipsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(tenantMembershipsTable.profileId, profileId),
+          ),
+        )
+        .limit(1);
+      if (!membership) {
+        await tx.insert(tenantMembershipsTable).values({
+          tenantId: REDBRICK_TENANT_ID,
+          profileId,
+        });
+      }
+    });
+  } catch (error) {
+    req.log.error(
+      { err: error, supabaseUserId: data.user.id },
+      "Could not link the invited account to a workspace profile",
+    );
+    // Trusted app_metadata lets the user be provisioned on their first
+    // authenticated API request if the database is temporarily unavailable.
   }
 
   res.status(201).json(CreateTenantInvitationResponse.parse({
-    id: invitation.id,
-    email: invitation.email_address,
-    status: invitation.status,
+    id: data.user.id,
+    email: data.user.email ?? email,
+    status: "pending",
   }));
 });
 

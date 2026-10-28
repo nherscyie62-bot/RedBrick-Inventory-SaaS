@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { ClerkProvider, RedirectToSignIn, SignIn, SignUp, Show, useAuth, useClerk, useUser } from '@clerk/react';
-import { publishableKeyFromHost } from '@clerk/react/internal';
-import { shadcn } from '@clerk/themes';
+import { AuthProvider, useRedBrickAuth } from '@/auth/AuthProvider';
+import { supabase, supabaseAuthConfigured } from '@/auth/supabase';
 import {
   Activity,
   AlertCircle,
@@ -102,65 +101,7 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
-const clerkPubKey = publishableKeyFromHost(
-  window.location.hostname,
-  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
-);
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
-
-if (!clerkPubKey) {
-  throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in environment');
-}
-
-const clerkAppearance = {
-  theme: shadcn,
-  cssLayerName: 'clerk',
-  options: {
-    logoPlacement: 'inside' as const,
-    logoLinkUrl: basePath || '/',
-    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
-  },
-  variables: {
-    colorPrimary: '#B8402D',
-    colorForeground: '#1D2533',
-    colorMutedForeground: '#667085',
-    colorDanger: '#B42318',
-    colorBackground: '#F8F4EE',
-    colorInput: '#FFFFFF',
-    colorInputForeground: '#1D2533',
-    colorNeutral: '#D9D2C8',
-    fontFamily: 'Manrope, sans-serif',
-    borderRadius: '0.65rem',
-  },
-  elements: {
-    rootBox: 'w-full flex justify-center',
-    cardBox: 'bg-[#F8F4EE] rounded-2xl w-[440px] max-w-full overflow-hidden',
-    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    headerTitle: '!text-[#1D2533] !font-extrabold',
-    headerSubtitle: '!text-[#667085]',
-    socialButtonsBlockButtonText: '!text-[#1D2533]',
-    formFieldLabel: '!text-[#1D2533]',
-    footerActionLink: '!text-[#B8402D] !font-bold',
-    footerActionText: '!text-[#667085]',
-    dividerText: '!text-[#667085]',
-    identityPreviewEditButton: '!text-[#B8402D]',
-    formFieldSuccessText: '!text-[#16806A]',
-    alertText: '!text-[#B42318]',
-    logoBox: 'mb-4',
-    logoImage: 'max-h-10',
-    socialButtonsBlockButton: '!border-[#D9D2C8] !bg-white',
-    formButtonPrimary: '!bg-[#B8402D] hover:!bg-[#9F3527]',
-    formFieldInput: '!border-[#D9D2C8] !bg-white',
-    footerAction: '!bg-transparent',
-    dividerLine: '!bg-[#D9D2C8]',
-    alert: '!border-[#F1C8C4] !bg-[#FFF4F2]',
-    otpCodeFieldInput: '!border-[#D9D2C8]',
-    formFieldRow: 'mb-4',
-    main: 'gap-5',
-  },
-};
 
 const navGroups = [
   {
@@ -324,7 +265,7 @@ function Modal({
 
 function AppShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
-  const { signOut } = useClerk();
+  const { signOut } = useRedBrickAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
@@ -385,7 +326,7 @@ function AppShell({ children }: { children: ReactNode }) {
           <Link href="/settings" onClick={closeMobile} data-testid="link-nav-settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold ${location === '/settings' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
             <Settings className="h-4 w-4" /> Settings
           </Link>
-          <button onClick={() => void signOut({ redirectUrl: basePath || '/' })} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <button onClick={() => void signOut().then(() => setLocation('/sign-in')).catch(() => setLocation('/sign-in'))} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
             <ArrowUpRight className="h-4 w-4 rotate-180" /> Sign out
           </button>
           <div className="mt-3 flex items-center gap-2.5 px-3 pt-2">
@@ -476,7 +417,7 @@ function DashboardPage() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
-  const { user: clerkUser } = useUser();
+  const { user: authUser } = useRedBrickAuth();
   const queryClient = useQueryClient();
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const [datePreset, setDatePreset] = useState<DashboardDatePreset>('today');
@@ -491,8 +432,14 @@ function DashboardPage() {
   const profileFirstName = profileName && profileName.toLowerCase() !== 'workspace member'
     ? profileName.split(/\s+/)[0]
     : '';
-  const firstName = clerkUser?.firstName?.trim()
-    || clerkUser?.fullName?.trim().split(/\s+/)[0]
+  const authFirstName = typeof authUser?.user_metadata?.first_name === 'string'
+    ? authUser.user_metadata.first_name.trim()
+    : '';
+  const authFullName = typeof authUser?.user_metadata?.full_name === 'string'
+    ? authUser.user_metadata.full_name.trim()
+    : '';
+  const firstName = authFirstName
+    || authFullName.split(/\s+/)[0]
     || profileFirstName;
   const recentInvoices = activity.data?.filter((item) => item.type === 'invoice').slice(0, 4) ?? [];
   useEffect(() => {
@@ -1811,59 +1758,24 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 }
 
 function LandingPage() {
-  return (
-    <div className="rb-noise flex min-h-[100dvh] items-center justify-center bg-[#e9e3d8] px-4 py-8">
-      <div className="w-full max-w-[440px] rb-enter">
-        <SignIn routing="hash" />
-      </div>
-    </div>
-  );
-}
-
-function ClerkSignInPage() {
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
-      <SignIn routing="path" path={`${basePath}/sign-in`} />
-    </div>
-  );
-}
-
-function ClerkSignUpPage() {
-  const invitationTicket = new URLSearchParams(window.location.search).get("__clerk_ticket");
-  if (!invitationTicket) {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
-        <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
-          <LogoMark compact />
-          <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">This workspace is invite-only</h1>
-          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Ask the workspace owner to send you an invitation. If you already received one, open the link in that email.</p>
-          <Link href="/sign-in" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[12px] font-bold text-primary-foreground">Back to sign in</Link>
-        </section>
-      </div>
-    );
-  }
-  return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
-    </div>
-  );
+  return <LoginPage />;
 }
 
 function HomeRedirect() {
-  const { isLoaded, isSignedIn } = useAuth();
-  if (!isLoaded) {
+  const { isLoading, user } = useRedBrickAuth();
+  if (isLoading) {
     return <div className="min-h-[100dvh] bg-background" aria-label="Loading RedBrick" />;
   }
-  return isSignedIn ? <Redirect to="/workspace" /> : <LandingPage />;
+  return user ? <Redirect to="/workspace" /> : <LandingPage />;
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn } = useAuth();
-  if (!isLoaded) {
+  const { isLoading, user } = useRedBrickAuth();
+  if (isLoading) {
     return <div className="min-h-[100dvh] bg-background" aria-label="Checking session" />;
   }
-  if (!isSignedIn) {
-    return <Redirect to="/" />;
+  if (!user) {
+    return <Redirect to="/sign-in" />;
   }
   return <>{children}</>;
 }
@@ -1876,10 +1788,189 @@ function LoginPage() {
   const [, setLocation] = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [forgotSent, setForgotSent] = useState(false);
-  const submit = (event: FormEvent) => { event.preventDefault(); setSubmitted(true); setTimeout(() => setLocation('/'), 350); };
-  return <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]"><div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex"><LogoMark /><div className="max-w-md"><div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div><h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">Keep the<br /><span className="text-primary">whole yard</span><br />in view.</h1><p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p></div><div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>RB / 01</span><span>Built for the floor</span></div></div><div className="flex flex-1 items-center justify-center p-5 sm:p-10"><div className="w-full max-w-[390px] rb-enter"><div className="mb-10 lg:hidden"><LogoMark compact={false} /></div><div className="mb-8"><div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div><h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to RedBrick</h2><p className="mt-2 text-[13px] leading-6 text-muted-foreground">Your workspace is waiting. Pick up where you left off.</p></div><form onSubmit={submit} className="space-y-4"><Field label="Work email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" /><Field label="Password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" /><div className="flex justify-end"><button type="button" onClick={() => setForgotSent(true)} className="text-[11px] font-bold text-primary hover:underline" data-testid="button-forgot-password">Forgot password?</button></div>{forgotSent && <div className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] leading-5 text-accent" data-testid="status-password-reset">Ask your workspace administrator to reset your access.</div>}<Button type="submit" className="mt-2 h-11 w-full" disabled={submitted} data-testid="button-sign-in">{submitted ? 'Opening workspace…' : 'Sign in'}<ArrowUpRight className="h-4 w-4" /></Button></form><div className="my-7 flex items-center gap-3"><div className="h-px flex-1 bg-border" /><span className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">New tenant</span><div className="h-px flex-1 bg-border" /></div><button onClick={() => setLocation('/onboarding')} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-border bg-card text-[12px] font-bold transition-colors hover:bg-muted" data-testid="button-start-onboarding">Set up a workspace <ChevronRight className="h-3.5 w-3.5" /></button><p className="mt-8 text-center text-[10px] leading-5 text-muted-foreground">By signing in, you agree to RedBrick's operating terms.</p></div></div></div>;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setStatus('');
+    if (!supabase) {
+      setError('Authentication is not configured for this environment yet.');
+      return;
+    }
+    setPending(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (signInError) {
+        setError('Email or password is incorrect, or the invitation is not complete.');
+        return;
+      }
+      setLocation('/workspace');
+    } catch {
+      setError('Could not reach the sign-in service. Try again.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const sendPasswordReset = async () => {
+    setError('');
+    setStatus('');
+    if (!supabase) {
+      setError('Authentication is not configured for this environment yet.');
+      return;
+    }
+    if (!email.trim()) {
+      setError('Enter your work email first.');
+      return;
+    }
+    setPending(true);
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+        {
+          redirectTo: new URL(`${basePath}/reset-password`, window.location.origin).toString(),
+        },
+      );
+      if (resetError) {
+        setError('The reset email could not be sent. Check the email and try again.');
+        return;
+      }
+      setStatus('If an account exists for this email, password reset instructions have been sent.');
+    } catch {
+      setError('The reset email could not be sent. Check the email and try again.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]">
+      <div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
+        <LogoMark />
+        <div className="max-w-md">
+          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div>
+          <h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">Keep the<br /><span className="text-primary">whole yard</span><br />in view.</h1>
+          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p>
+        </div>
+        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>RB / 01</span><span>Built for the floor</span></div>
+      </div>
+      <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
+        <div className="w-full max-w-[390px] rb-enter">
+          <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
+          <div className="mb-8">
+            <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div>
+            <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to RedBrick</h2>
+            <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
+          </div>
+          <form onSubmit={submit} className="space-y-4">
+            <Field label="Work email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" />
+            <Field label="Password" type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" />
+            <div className="flex justify-end"><button type="button" onClick={() => void sendPasswordReset()} disabled={pending} className="text-[11px] font-bold text-primary hover:underline disabled:opacity-50" data-testid="button-forgot-password">Forgot password?</button></div>
+            {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">{error}</p>}
+            {status && <p role="status" className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] leading-5 text-accent" data-testid="status-password-reset">{status}</p>}
+            {!supabaseAuthConfigured && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">Supabase Auth is not configured in this environment.</p>}
+            <Button type="submit" className="mt-2 h-11 w-full" disabled={pending || !supabaseAuthConfigured} data-testid="button-sign-in">{pending ? 'Signing in…' : 'Sign in'}<ArrowUpRight className="h-4 w-4" /></Button>
+          </form>
+          <div className="my-7 flex items-center gap-3"><div className="h-px flex-1 bg-border" /><span className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Workspace access</span><div className="h-px flex-1 bg-border" /></div>
+          <p className="text-center text-[11px] leading-5 text-muted-foreground">Accounts are invitation-only. Ask the workspace owner to invite you.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FinishAuthPage({ invitation }: { invitation: boolean }) {
+  const [, setLocation] = useLocation();
+  const { user, isLoading } = useRedBrickAuth();
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    if (!supabase) {
+      setError('Supabase Auth is not configured in this environment.');
+      return;
+    }
+    if (password.length < 10) {
+      setError('Use a password with at least 10 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('The passwords do not match.');
+      return;
+    }
+    setPending(true);
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) {
+        setError('The password could not be saved. Reopen the email link and try again.');
+        return;
+      }
+      setLocation('/workspace');
+    } catch {
+      setError('The password could not be saved. Reopen the email link and try again.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (isLoading) {
+    return <div className="min-h-[100dvh] bg-background" aria-label="Checking invitation" />;
+  }
+
+  if (!user) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
+        <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
+          <LogoMark compact />
+          <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">
+            {invitation ? 'Open your invitation link' : 'Password reset link expired'}
+          </h1>
+          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
+            {invitation
+              ? 'Use the latest invitation email sent by your workspace owner to create your password.'
+              : 'Request a fresh password reset email from the sign-in screen.'}
+          </p>
+          <Link href="/sign-in" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[12px] font-bold text-primary-foreground">
+            Back to sign in
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
+      <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-sm">
+        <LogoMark compact />
+        <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">
+          {invitation ? 'Set your RedBrick password' : 'Choose a new password'}
+        </h1>
+        <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
+          {invitation
+            ? 'Your workspace account is ready. Set a password to finish joining.'
+            : 'Choose a new password to secure your account.'}
+        </p>
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <Field label="New password" type="password" required minLength={10} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+          <Field label="Confirm password" type="password" required minLength={10} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" />
+          {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">{error}</p>}
+          <Button type="submit" className="h-11 w-full" disabled={pending || !supabaseAuthConfigured}>
+            {pending ? 'Saving…' : 'Save password'}
+          </Button>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function OnboardingPage() {
@@ -1962,8 +2053,9 @@ function ShellRoute({ children }: { children: ReactNode }) {
 function Router() {
   return <Switch>
     <Route path="/" component={HomeRedirect} />
-    <Route path="/sign-in/*?" component={ClerkSignInPage} />
-    <Route path="/sign-up/*?" component={ClerkSignUpPage} />
+    <Route path="/sign-in/*?" component={LoginPage} />
+    <Route path="/sign-up/*?" component={() => <FinishAuthPage invitation />} />
+    <Route path="/reset-password/*?" component={() => <FinishAuthPage invitation={false} />} />
     <Route path="/login" component={() => <Redirect to="/sign-in" />} />
     <Route path="/onboarding" component={() => <ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
     <Route path="/workspace" component={() => <ProtectedShell><DashboardPage /></ProtectedShell>} />
@@ -1986,20 +2078,11 @@ function Router() {
 function App() {
   return (
     <WouterRouter base={basePath}>
-      <ClerkProvider
-        publishableKey={clerkPubKey}
-        proxyUrl={clerkProxyUrl}
-        appearance={clerkAppearance}
-        signInUrl={`${basePath}/sign-in`}
-        localization={{
-          signIn: { start: { title: 'Welcome back', subtitle: 'Sign in to access your workspace' } },
-          signUp: { start: { title: 'Join your workspace', subtitle: 'Complete your invitation to continue' } },
-        }}
-      >
-        <QueryClientProvider client={queryClient}>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
           <Router />
-        </QueryClientProvider>
-      </ClerkProvider>
+        </AuthProvider>
+      </QueryClientProvider>
     </WouterRouter>
   );
 }

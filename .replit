@@ -26,3 +26,4 @@ channel = "stable-25_05"
 
 [userenv.shared]
 REDBRICK_OWNER_EMAIL = "francbaides@gmail.com"
+NEXT_PUBLIC_SUPABASE_URL = "https://ivxlisntucyruvnlbipx.supabase.co"
