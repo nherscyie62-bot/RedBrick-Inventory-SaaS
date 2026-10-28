@@ -10,8 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@clerk/express": "^2.1.69",
-    "@clerk/shared": "^4.33.0",
+    "@clerk/express": "^2.1.84",
+    "@clerk/shared": "^4.42.0",
     "@google-cloud/storage": "^8.4.0",
     "@vercel/blob": "^2.8.1",
     "@workspace/api-zod": "workspace:*",

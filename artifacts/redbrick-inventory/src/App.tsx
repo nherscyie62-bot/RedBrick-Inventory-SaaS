@@ -107,11 +107,7 @@ const clerkPubKey = publishableKeyFromHost(
   import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
 );
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-const clerkProxyUrl =
-  import.meta.env.VITE_CLERK_PROXY_URL?.trim() ||
-  (import.meta.env.PROD
-    ? `${window.location.origin}${basePath}/api/__clerk`
-    : undefined);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
 if (!clerkPubKey) {
   throw new Error('Missing VITE_CLERK_PUBLISHABLE_KEY in environment');
