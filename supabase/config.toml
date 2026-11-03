@@ -1,0 +1,5 @@
+project_id = "redbrick-inventory"
+
+[db.migrations]
+enabled = true
+schema_paths = []
