@@ -163,3 +163,13 @@ If the branded page loads but the form does not, inspect the browser console for
 If the script URL is `https:///npm/...` with no hostname, the deployed Clerk configuration does not provide a usable frontend API host. Replace the frontend's publishable key with the complete value from the intended external Clerk application's API keys page, not a placeholder or a Replit preview key. Confirm that the API's Clerk keys belong to the same application and environment. Do not paste keys into chat or disable TLS checks.
 
 After updating frontend code or this build-time key, upload the current source again with `railway up --service malo-inventory`. A restart or redeployment of an older source snapshot will not include the workspace fix. No API redeployment or database migration is required for a frontend-only correction.
+
+### External Clerk production domain
+
+Moving the application from Vercel to Railway does not move the Clerk instance's primary domain. A valid production key may still load authentication scripts from the previous hosting domain.
+
+For production, Clerk's documented prerequisites include a domain you own and the ability to add its DNS records. Configure the intended domain in the existing external Clerk production instance, complete its DNS/TLS setup, and update the newly generated publishable key in both Railway services. Update social-provider redirects if applicable. A domain change can cause downtime during DNS propagation; review it with the owner before applying it.
+
+If a custom domain is not ready, the external Clerk development instance can be used for temporary testing with a matching development key pair, but that is not a production-ready substitute. Development and production instances have separate user stores.
+
+References: [Clerk production prerequisites](https://clerk.com/docs/deployments/overview) and [changing a production domain](https://clerk.com/docs/guides/development/deployment/changing-domains).

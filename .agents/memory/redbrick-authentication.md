@@ -20,3 +20,9 @@ A publishable-key prefix is not sufficient evidence of usable configuration; the
 **Why:** a key with an empty decoded hostname can reach Clerk's script loader as `https:///npm/...`. That fails before contacting the authentication service, so changing CORS or user accounts cannot resolve it.
 
 **How to apply:** validate the hostname without exposing credentials, and correct the matching external-instance keys through secure service settings rather than inventing a domain or bypassing TLS.
+
+A hosting migration does not migrate the external Clerk production instance's domain or DNS configuration.
+
+**Why:** production publishable keys identify the Clerk frontend API hostname. A valid key can still target an unavailable authentication hostname from the previous hosting setup; changing Railway URLs does not change it. Clerk generates a new publishable key when its production domain changes.
+
+**How to apply:** verify the actual authentication hostname and the external instance's domain/DNS setup before declaring production sign-in ready. Keep the same instance to preserve identities unless the user chooses otherwise; obtain approval before changing domains or switching instances.
