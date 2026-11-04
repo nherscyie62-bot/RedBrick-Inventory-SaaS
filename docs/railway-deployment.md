@@ -125,9 +125,10 @@ The existing owner email and database references remain in the staged configurat
 
 ### Upload from this workspace
 
-The Railway CLI is installed. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**. In the workspace Shell, run:
+The current standalone Railway CLI is installed in the ignored `.local/bin` directory. Put that directory first on PATH so the Shell does not use the older system CLI. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**. From the repository root in the workspace Shell, run:
 
 ```sh
+export PATH="$PWD/.local/bin:$PATH"
 railway login --browserless
 railway link --project b41add36-e9cf-47db-8fda-26fb6199efbd --environment production
 ```
