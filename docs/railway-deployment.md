@@ -117,7 +117,7 @@ Both domains route to port `8080`, and both services have runtime `PORT=8080`. A
 
 1. Open the MALO project's production environment.
 2. Add the external Clerk keys to Railway: `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY` on the API service, plus `VITE_CLERK_PUBLISHABLE_KEY` on the frontend service. Add the frontend key before its build, because Vite embeds it at build time.
-3. Confirm Postgres is healthy. Review any pending source changes separately: an API GitHub repository/branch connection remains staged. Applying that connection can trigger a build of the GitHub revision rather than the local workspace code. Do not blindly apply it when using CLI uploads.
+3. Confirm Postgres is healthy. Review any pending source changes separately. Applying a GitHub repository/branch connection can trigger a build of the GitHub revision rather than the local workspace code. Do not blindly apply it when using CLI uploads.
 4. Confirm the two public Railway domains listed above are present in Settings → Networking.
 5. Confirm these references resolve before uploading/building code:
 
@@ -132,6 +132,8 @@ Both domains route to port `8080`, and both services have runtime `PORT=8080`. A
 The URL mappings and runtime ports above were saved with deployments skipped. Clerk keys must be added securely by the owner. Keep `MALO_OWNER_EMAIL` and the Railway database reference configured; never copy development business records into production. Do not deploy with unresolved references. After the Clerk-based release is confirmed, remove obsolete Supabase Auth variables from both Railway services; do not remove the Railway database connection.
 
 ### Upload from this workspace
+
+The frontend is also connected to the GitHub repository's `main` branch. A successful push containing the updated code can trigger its Railway deployment; a CLI upload is not additionally required in that case. Wait for the latest deployment to succeed before checking the public page.
 
 The current standalone Railway CLI is installed in the ignored `.local/bin` directory. Put that directory first on PATH so the Shell does not use the older system CLI. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**.
 
@@ -157,5 +159,7 @@ Finally, configure the generated frontend domain in the external Clerk instance 
 ### A sign-in page with no form
 
 If the branded page loads but the form does not, inspect the browser console for Clerk script-loading errors. The frontend must use the configured external `VITE_CLERK_PUBLISHABLE_KEY` unchanged; it must not derive a Clerk instance from the Railway hostname.
+
+If the script URL is `https:///npm/...` with no hostname, the deployed Clerk configuration does not provide a usable frontend API host. Replace the frontend's publishable key with the complete value from the intended external Clerk application's API keys page, not a placeholder or a Replit preview key. Confirm that the API's Clerk keys belong to the same application and environment. Do not paste keys into chat or disable TLS checks.
 
 After updating frontend code or this build-time key, upload the current source again with `railway up --service malo-inventory`. A restart or redeployment of an older source snapshot will not include the workspace fix. No API redeployment or database migration is required for a frontend-only correction.

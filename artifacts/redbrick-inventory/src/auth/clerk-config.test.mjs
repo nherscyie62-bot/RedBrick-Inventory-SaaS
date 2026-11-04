@@ -25,3 +25,21 @@ test('reports missing or blank configuration instead of inventing an instance', 
   assert.equal(getClerkPublishableKey(''), undefined);
   assert.equal(getClerkPublishableKey('   '), undefined);
 });
+
+test('rejects a key with an empty decoded host before Clerk builds a malformed script URL', () => {
+  const emptyHostKey = `pk_live_${Buffer.from('$').toString('base64')}`;
+  assert.equal(getClerkPublishableKey(emptyHostKey), undefined);
+});
+
+test('rejects truncated values and the wrong credential type', () => {
+  for (const value of ['pk_live_', 'pk_live_not-a-complete-key', 'sk_live_not-a-publishable-key']) {
+    assert.equal(getClerkPublishableKey(value), undefined);
+  }
+});
+
+test('rejects decoded URLs, paths and missing domain terminators', () => {
+  for (const decoded of ['https://clerk.login.example$', 'clerk.login.example/path$', 'clerk.login.example']) {
+    const key = `pk_live_${Buffer.from(decoded).toString('base64')}`;
+    assert.equal(getClerkPublishableKey(key), undefined);
+  }
+});

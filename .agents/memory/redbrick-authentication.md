@@ -14,3 +14,9 @@ External Clerk publishable keys must be used unchanged, including production key
 **Why:** Clerk's internal host-based helper preserves development keys but replaces supplied production keys with a key for `clerk.<hosting-hostname>`. That behavior is for host-managed instances, not the owner's external Clerk application; on Railway it targets an unrelated endpoint and the sign-in widget can fail before mounting.
 
 **How to apply:** keep the configured external instance for every hosting domain, fail explicitly when configuration is missing, and preserve regression coverage for both production and development keys.
+
+A publishable-key prefix is not sufficient evidence of usable configuration; the decoded key must contain a real frontend API hostname.
+
+**Why:** a key with an empty decoded hostname can reach Clerk's script loader as `https:///npm/...`. That fails before contacting the authentication service, so changing CORS or user accounts cannot resolve it.
+
+**How to apply:** validate the hostname without exposing credentials, and correct the matching external-instance keys through secure service settings rather than inventing a domain or bypassing TLS.

@@ -2013,8 +2013,8 @@ function ClerkRouter() {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-background px-5 text-center">
         <div className="max-w-lg rounded-xl border border-destructive/20 bg-card p-6">
-          <h1 className="font-bold">Clerk sign-in is not configured</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Set VITE_CLERK_PUBLISHABLE_KEY on the frontend service, then rebuild.</p>
+          <h1 className="font-bold">Clerk sign-in configuration needs attention</h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">Set VITE_CLERK_PUBLISHABLE_KEY on the frontend service to the complete publishable key from your Clerk application, then rebuild. The current value is missing or does not contain a valid Clerk hostname.</p>
         </div>
       </div>
     );
