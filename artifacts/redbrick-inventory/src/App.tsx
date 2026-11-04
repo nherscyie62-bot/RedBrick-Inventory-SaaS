@@ -204,12 +204,6 @@ function LogoMark({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5" data-testid="brand-malo">
       <img src={maloLogo} alt="MALO logo" className={compact ? "h-9 w-20 object-contain" : "h-10 w-24 object-contain"} />
-      {!compact && (
-        <div className="leading-none">
-          <div className="text-[11px] font-extrabold tracking-[-0.02em] text-sidebar-foreground">MALO</div>
-          <div className="mt-1 font-mono text-[7px] uppercase tracking-[0.12em] text-sidebar-foreground/65">Food Industries</div>
-        </div>
-      )}
     </div>
   );
 }
