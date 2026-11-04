@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { and, eq } from "drizzle-orm";
-import type { User } from "@supabase/supabase-js";
+import { getAuth } from "@clerk/express";
 import {
   db,
   profilesTable,
@@ -9,7 +9,7 @@ import {
 import {
   MALO_TENANT_ID,
 } from "../lib/tenant";
-import { getSupabaseAuthClient } from "../lib/supabase";
+import { getClerkUser } from "../lib/clerk";
 
 const ownerPermissions = [
   "dashboard.view",
@@ -34,19 +34,11 @@ type ProfileSummary = {
   permissions: string[];
 };
 
-function userDisplayName(user: User, fallback: string) {
-  const metadata = user.user_metadata ?? {};
-  const fullName =
-    typeof metadata.full_name === "string"
-      ? metadata.full_name.trim()
-      : typeof metadata.name === "string"
-        ? metadata.name.trim()
-        : "";
-  const firstName =
-    typeof metadata.first_name === "string" ? metadata.first_name.trim() : "";
-  const lastName =
-    typeof metadata.last_name === "string" ? metadata.last_name.trim() : "";
-  return fullName || [firstName, lastName].filter(Boolean).join(" ") || fallback;
+function userDisplayName(
+  user: Awaited<ReturnType<typeof getClerkUser>>,
+  fallback: string,
+) {
+  return [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || fallback;
 }
 
 async function ensureTenantMembership(
@@ -73,7 +65,7 @@ async function ensureTenantMembership(
 }
 
 async function resolveProfile(
-  user: User,
+  user: Awaited<ReturnType<typeof getClerkUser>>,
   email: string,
   configuredOwner: boolean,
   invitedMember: boolean,
@@ -188,29 +180,24 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const token = req.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token) {
+  const auth = getAuth(req, { acceptsToken: "session_token" });
+  if (!auth.userId) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
-  let user: User;
+  let user: Awaited<ReturnType<typeof getClerkUser>>;
   try {
-    const { data, error } = await getSupabaseAuthClient().auth.getUser(token);
-    if (error || !data.user) {
-      req.log.info({ code: error?.code }, "Supabase access token was rejected");
-      res.status(401).json({ error: "Your sign-in has expired. Please sign in again." });
-      return;
-    }
-    user = data.user;
+    user = await getClerkUser(auth.userId);
   } catch (error) {
-    req.log.error({ err: error }, "Could not verify Supabase identity");
+    req.log.error({ err: error }, "Could not load the verified Clerk identity");
     res.status(503).json({ error: "Could not verify your account right now" });
     return;
   }
 
-  const email = user.email?.trim().toLowerCase();
-  if (!email || !user.email_confirmed_at) {
+  const emailAddress = user.primaryEmailAddress;
+  const email = emailAddress?.emailAddress.trim().toLowerCase();
+  if (!emailAddress || !email || emailAddress.verification?.status !== "verified") {
     res.status(403).json({ error: "A verified email address is required" });
     return;
   }
@@ -220,17 +207,13 @@ export async function requireAuth(
   const configuredOwner = Boolean(
     configuredOwnerEmail && email === configuredOwnerEmail,
   );
-  // Read legacy invitations too, so existing Supabase users are not locked out.
-  // All invitations written from this release use the MALO metadata keys.
-  const invitedMember =
-    (user.app_metadata?.maloTenantId === MALO_TENANT_ID && user.app_metadata?.maloRole === "member") ||
-    (user.app_metadata?.redbrickTenantId === MALO_TENANT_ID && user.app_metadata?.redbrickRole === "member");
-
+  // Workspace profiles are the invitation allowlist; Clerk metadata does not
+  // grant a user MALO roles or access.
   const profile = await resolveProfile(
     user,
     email,
     configuredOwner,
-    invitedMember,
+    false,
   );
 
   if (!profile) {

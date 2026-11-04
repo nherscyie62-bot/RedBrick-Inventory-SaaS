@@ -4,7 +4,7 @@
 
 Use one Railway Postgres database, one API service, and one frontend service from this pnpm monorepo. Keep the **repository root** as the root directory for both app services; builds require shared `lib/` packages and the root lockfile.
 
-Supabase supplies **Authentication only**. Business records live in Railway Postgres. No development business data is copied.
+Clerk supplies sign-in and invitation emails. Business records and MALO roles live in Railway Postgres. No development business data is copied.
 
 The frontend package is `@workspace/malo-inventory`. Its Replit-managed directory and immutable artifact ID retain their historical `artifacts/redbrick-inventory` identifier so existing preview links keep working. All customer-facing branding uses MALO. The `@workspace/` scope remains the workspace convention, not a legacy company name.
 
@@ -31,16 +31,14 @@ Configure the commands in Railway's service settings. No deprecated Railway conf
 - `NODE_ENV` — production.
 - `PORT` — supplied by Railway.
 - `CORS_ORIGINS` — comma-separated exact public frontend origins, without paths or trailing slashes.
-- `SUPABASE_URL` — existing Supabase **Auth** project.
-- `SUPABASE_PUBLISHABLE_KEY` — Supabase public Auth key.
-- `SUPABASE_SERVICE_ROLE_KEY` — server-only; needed for owner-managed invitations.
+- `CLERK_SECRET_KEY` — server-only key from the external Clerk instance.
+- `CLERK_PUBLISHABLE_KEY` — public key for that same Clerk instance; used to verify the app configuration.
 - `MALO_OWNER_EMAIL` — existing owner account; first sign-in bootstraps owner access in the empty business database.
 
 ### Frontend service — build-time
 
 - `VITE_API_URL` — API's public origin only; do **not** append `/api`.
-- `VITE_SUPABASE_URL` — same Auth project as the API.
-- `VITE_SUPABASE_PUBLISHABLE_KEY` — public key from that Auth project.
+- `VITE_CLERK_PUBLISHABLE_KEY` — public key from the same external Clerk instance as the API.
 
 ### Frontend service — runtime / optional build settings
 
@@ -51,7 +49,7 @@ Configure the commands in Railway's service settings. No deprecated Railway conf
 
 Vite variables are embedded at **build time**. Rebuild the frontend after changing API/Auth URLs or public keys. Never use a `VITE_`/`NEXT_PUBLIC_` prefix for service-role keys or database credentials.
 
-Existing `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` remain supported for the Replit preview. The API also supports its existing public-key aliases (`SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) and URL alias (`NEXT_PUBLIC_SUPABASE_URL`); prefer the canonical names above for new services.
+Supabase Auth is no longer used by the application. Do not add Supabase Auth keys to Railway. Keep `DATABASE_URL` pointed at Railway Postgres.
 
 ### Optional API variables
 
@@ -88,11 +86,11 @@ This creates and removes only its own uniquely named test database. Do not run t
 ## Cross-domain authentication and launch checklist
 
 - Frontend requests retain the generated `/api` paths and prepend `VITE_API_URL`; when unset, Replit's same-origin proxy still works.
-- Supabase bearer tokens are supplied through the existing Auth provider. Cross-domain API calls do not depend on shared-domain cookies.
+- The frontend sends Clerk session tokens as bearer tokens to the separate API service; cross-domain calls do not depend on shared-domain cookies.
 - Set `CORS_ORIGINS` to the frontend's public origin(s). Do not use a wildcard. Command-line/server requests without an Origin header remain supported.
-- Update the Supabase Auth Site URL and allowed redirect URLs for the final frontend domain, including password-reset/invitation callbacks used by the app. Keep self-signup disabled for this invite-only product.
-- Use the same Supabase project for public and service-role keys. The previous verification attempt reported an invalid admin key; verify/replace it securely before testing invitations.
-- Existing Supabase invitation metadata has read-only compatibility support; new invitations use MALO metadata.
+- In the external Clerk dashboard, add the Railway frontend domain as an allowed application origin and redirect URL. Invite links return to `/sign-up` and include Clerk's invitation ticket.
+- Set the API's `CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`, and the frontend's build-time `VITE_CLERK_PUBLISHABLE_KEY`, all from the same external Clerk instance.
+- Keep self-registration closed in the Clerk dashboard. The app only exposes account creation when the Clerk invitation ticket is present; workspace roles and access still come from Railway Postgres.
 - Confirm owner sign-in, member invitation, invoice posting, payment receipts, statements, and authorized tax-audit export after deployment.
 - Choose/configure persistent evidence storage separately. An app/database deployment alone does not make uploads production-ready.
 
@@ -111,9 +109,7 @@ Environment ID: `511addf2-22a4-4291-b865-b1384ebf5f9c`.
 ### Finish in Railway before deploying code
 
 1. Open the MALO project's production environment.
-2. Securely add these **shared variables** in Railway's environment settings, using keys from the same Supabase Auth project:
-   - `SUPABASE_PUBLISHABLE_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
+2. Add the external Clerk keys to Railway: `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY` on the API service, plus `VITE_CLERK_PUBLISHABLE_KEY` on the frontend service. Add the frontend key before its build, because Vite embeds it at build time.
 3. Review and apply the staged configuration in Railway. This provisions PostgreSQL and starts billable infrastructure; the two app services still have no source.
 4. Generate a public Railway domain for **both** app services in Settings → Networking before deploying their code. If Railway cannot generate domains until the services exist, do this immediately after applying the staged resources.
 5. Confirm these references resolve before uploading/building code:
@@ -122,13 +118,10 @@ Environment ID: `511addf2-22a4-4291-b865-b1384ebf5f9c`.
 | --- | --- | --- |
 | API | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
 | API | `CORS_ORIGINS` | `https://${{malo-inventory.RAILWAY_PUBLIC_DOMAIN}}` |
-| API | `SUPABASE_PUBLISHABLE_KEY` | `${{shared.SUPABASE_PUBLISHABLE_KEY}}` |
-| API | `SUPABASE_SERVICE_ROLE_KEY` | `${{shared.SUPABASE_SERVICE_ROLE_KEY}}` |
 | Frontend | `VITE_API_URL` | `https://${{api-server.RAILWAY_PUBLIC_DOMAIN}}` |
-| Frontend | `VITE_SUPABASE_URL` | `${{api-server.SUPABASE_URL}}` |
-| Frontend | `VITE_SUPABASE_PUBLISHABLE_KEY` | `${{shared.SUPABASE_PUBLISHABLE_KEY}}` |
+| Frontend | `VITE_CLERK_PUBLISHABLE_KEY` | Set from the external Clerk instance |
 
-The existing non-secret Supabase URL and owner email were copied into the staged API configuration. Secret values were not read or transferred. Shared-key references remain unresolved until those shared variables are added. Domain references remain unresolved until public domains are generated. Do not deploy with unresolved references.
+The existing owner email and database references remain in the staged configuration. Clerk keys must be added securely by the owner, and public domains must be generated before setting `CORS_ORIGINS` or the frontend build. Do not deploy with unresolved references. After the Clerk-based release is confirmed, remove obsolete Supabase Auth variables from both Railway services; do not remove the Railway database connection.
 
 ### Upload from this workspace
 
@@ -149,4 +142,4 @@ railway up --service malo-inventory
 
 `.railwayignore` excludes local environment files, workspace metadata, attachments, dependencies, and build output from CLI uploads. Source code and the canonical SQL migrations remain included.
 
-Finally, update Supabase Auth redirect URLs to the frontend's generated domain and verify sign-in/invitations. No Git push or live deployment has been triggered by the agent, and the development database is unchanged.
+Finally, allow the generated frontend domain in Clerk, rebuild the frontend after adding its publishable key, and verify owner sign-in and invitation acceptance. No Git push or live deployment has been triggered by the agent, and the development database is unchanged.

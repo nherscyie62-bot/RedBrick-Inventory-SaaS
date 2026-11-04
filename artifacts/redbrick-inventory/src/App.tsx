@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { ClerkProvider, SignIn, SignUp, useUser } from '@clerk/react';
+import { publishableKeyFromHost } from '@clerk/react/internal';
+import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
-import { supabase, supabaseAuthConfigured } from '@/auth/supabase';
 import {
   Activity,
   AlertCircle,
@@ -103,6 +105,66 @@ const queryClient = new QueryClient({
 });
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+function stripBase(path: string) {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || '/'
+    : path;
+}
+
+const clerkAppearance = {
+  theme: shadcn,
+  cssLayerName: 'clerk',
+  options: {
+    logoPlacement: 'inside' as const,
+    logoLinkUrl: basePath || '/',
+    logoImageUrl: new URL(maloLogo, window.location.origin).toString(),
+  },
+  variables: {
+    colorPrimary: '#d83f43',
+    colorForeground: '#1b2638',
+    colorMutedForeground: '#68758a',
+    colorDanger: '#b42318',
+    colorBackground: '#fffefa',
+    colorInput: '#ffffff',
+    colorInputForeground: '#1b2638',
+    colorNeutral: '#1b2638',
+    fontFamily: 'Manrope, ui-sans-serif, system-ui, sans-serif',
+    borderRadius: '0.75rem',
+  },
+  elements: {
+    rootBox: 'w-full flex justify-center',
+    cardBox: 'bg-[#fffefa] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-none',
+    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    headerTitle: 'font-extrabold tracking-tight text-[#1b2638]',
+    headerSubtitle: 'text-[#68758a]',
+    socialButtonsBlockButtonText: 'font-semibold text-[#1b2638]',
+    formFieldLabel: 'font-semibold text-[#1b2638]',
+    footerActionLink: 'font-semibold text-[#b4232a]',
+    footerActionText: 'text-[#68758a]',
+    dividerText: 'text-[#68758a]',
+    identityPreviewEditButton: 'font-semibold text-[#b4232a]',
+    formFieldSuccessText: 'text-emerald-700',
+    alertText: 'text-red-800',
+    logoBox: 'mb-2',
+    logoImage: 'max-h-12 object-contain',
+    socialButtonsBlockButton: 'border-[#e6e1d8] bg-white',
+    formButtonPrimary: 'font-bold shadow-none',
+    formFieldInput: 'border-[#e6e1d8] bg-white text-[#1b2638]',
+    footerAction: 'hidden',
+    dividerLine: 'bg-[#e6e1d8]',
+    alert: 'border-red-200 bg-red-50',
+    otpCodeFieldInput: 'border-[#e6e1d8] bg-white text-[#1b2638]',
+    formFieldRow: 'text-[#1b2638]',
+    main: 'text-[#1b2638]',
+  },
+};
 
 const navGroups = [
   {
@@ -430,12 +492,8 @@ function DashboardPage() {
   const profileFirstName = profileName && profileName.toLowerCase() !== 'workspace member'
     ? profileName.split(/\s+/)[0]
     : '';
-  const authFirstName = typeof authUser?.user_metadata?.first_name === 'string'
-    ? authUser.user_metadata.first_name.trim()
-    : '';
-  const authFullName = typeof authUser?.user_metadata?.full_name === 'string'
-    ? authUser.user_metadata.full_name.trim()
-    : '';
+  const authFirstName = authUser?.firstName?.trim() ?? '';
+  const authFullName = authUser?.fullName?.trim() ?? '';
   const firstName = authFirstName
     || authFullName.split(/\s+/)[0]
     || profileFirstName;
@@ -1753,16 +1811,12 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <label className="flex items-center justify-between gap-4"><span className="text-[12px] font-semibold">{label}</span><div className="flex items-center gap-2 rounded-lg border border-input bg-background p-1.5"><input type="color" value={value.startsWith('#') ? value : '#d84a3f'} onChange={(event) => onChange(event.target.value)} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent p-0" /><input value={value} onChange={(event) => onChange(event.target.value)} className="w-20 bg-transparent px-1 font-mono text-[11px] uppercase outline-none" aria-label={label} /></div></label>;
 }
 
-function LandingPage() {
-  return <LoginPage />;
-}
-
 function HomeRedirect() {
   const { isLoading, user } = useMaloAuth();
   if (isLoading) {
     return <div className="min-h-[100dvh] bg-background" aria-label="Loading MALO" />;
   }
-  return user ? <Redirect to="/workspace" /> : <LandingPage />;
+  return <Redirect to={user ? "/workspace" : "/sign-in"} />;
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -1781,70 +1835,6 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 }
 
 function LoginPage() {
-  const [, setLocation] = useLocation();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError('');
-    setStatus('');
-    if (!supabase) {
-      setError('Authentication is not configured for this environment yet.');
-      return;
-    }
-    setPending(true);
-    try {
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-      if (signInError) {
-        setError('Email or password is incorrect, or the invitation is not complete.');
-        return;
-      }
-      setLocation('/workspace');
-    } catch {
-      setError('Could not reach the sign-in service. Try again.');
-    } finally {
-      setPending(false);
-    }
-  };
-
-  const sendPasswordReset = async () => {
-    setError('');
-    setStatus('');
-    if (!supabase) {
-      setError('Authentication is not configured for this environment yet.');
-      return;
-    }
-    if (!email.trim()) {
-      setError('Enter your work email first.');
-      return;
-    }
-    setPending(true);
-    try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email.trim().toLowerCase(),
-        {
-          redirectTo: new URL(`${basePath}/reset-password`, window.location.origin).toString(),
-        },
-      );
-      if (resetError) {
-        setError('The reset email could not be sent. Check the email and try again.');
-        return;
-      }
-      setStatus('If an account exists for this email, password reset instructions have been sent.');
-    } catch {
-      setError('The reset email could not be sent. Check the email and try again.');
-    } finally {
-      setPending(false);
-    }
-  };
-
   return (
     <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]">
       <div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
@@ -1857,22 +1847,24 @@ function LoginPage() {
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>MALO / 01</span><span>Built for the floor</span></div>
       </div>
       <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
-        <div className="w-full max-w-[390px] rb-enter">
+        <div className="w-full max-w-[440px] rb-enter">
           <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
           <div className="mb-8">
             <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div>
             <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to MALO</h2>
             <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
           </div>
-          <form onSubmit={submit} className="space-y-4">
-            <Field label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" data-testid="input-login-email" />
-            <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" data-testid="input-login-password" />
-            <div className="flex justify-end"><button type="button" onClick={() => void sendPasswordReset()} disabled={pending} className="text-[11px] font-bold text-primary hover:underline disabled:opacity-50" data-testid="button-forgot-password">Forgot password?</button></div>
-            {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">{error}</p>}
-            {status && <p role="status" className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] leading-5 text-accent" data-testid="status-password-reset">{status}</p>}
-            {!supabaseAuthConfigured && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">Supabase Auth is not configured in this environment.</p>}
-            <Button type="submit" className="mt-2 h-11 w-full" disabled={pending || !supabaseAuthConfigured} data-testid="button-sign-in">{pending ? 'Signing in…' : 'Sign in'}<ArrowUpRight className="h-4 w-4" /></Button>
-          </form>
+          <SignIn
+            routing="path"
+            path={`${basePath}/sign-in`}
+            forceRedirectUrl={`${basePath}/workspace`}
+            signUpUrl={`${basePath}/sign-up`}
+            appearance={{
+              elements: {
+                footerAction: 'hidden',
+              },
+            }}
+          />
           <div className="my-7 flex items-center gap-3"><div className="h-px flex-1 bg-border" /><span className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Workspace access</span><div className="h-px flex-1 bg-border" /></div>
           <p className="text-center text-[11px] leading-5 text-muted-foreground">Accounts are invitation-only. Ask the workspace owner to invite you.</p>
         </div>
@@ -1881,92 +1873,37 @@ function LoginPage() {
   );
 }
 
-function FinishAuthPage({ invitation }: { invitation: boolean }) {
-  const [, setLocation] = useLocation();
-  const { user, isLoading } = useMaloAuth();
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+function InvitationSignUpPage() {
+  const { isLoaded, isSignedIn } = useUser();
+  const hasInvitationTicket = new URLSearchParams(window.location.search).has('__clerk_ticket');
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError('');
-    if (!supabase) {
-      setError('Supabase Auth is not configured in this environment.');
-      return;
-    }
-    if (password.length < 10) {
-      setError('Use a password with at least 10 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('The passwords do not match.');
-      return;
-    }
-    setPending(true);
-    try {
-      const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) {
-        setError('The password could not be saved. Reopen the email link and try again.');
-        return;
-      }
-      setLocation('/workspace');
-    } catch {
-      setError('The password could not be saved. Reopen the email link and try again.');
-    } finally {
-      setPending(false);
-    }
-  };
-
-  if (isLoading) {
-    return <div className="min-h-[100dvh] bg-background" aria-label="Checking invitation" />;
-  }
-
-  if (!user) {
+  if (!isLoaded) return <div className="min-h-[100dvh] bg-background" aria-label="Checking invitation" />;
+  if (isSignedIn) return <Redirect to="/workspace" />;
+  if (!hasInvitationTicket) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
         <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 text-center shadow-sm">
           <LogoMark compact />
-          <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">
-            {invitation ? 'Open your invitation link' : 'Password reset link expired'}
-          </h1>
-          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
-            {invitation
-              ? 'Use the latest invitation email sent by your workspace owner to create your password.'
-              : 'Request a fresh password reset email from the sign-in screen.'}
-          </p>
-          <Link href="/sign-in" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[12px] font-bold text-primary-foreground">
-            Back to sign in
-          </Link>
+          <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">Invitation required</h1>
+          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">MALO accounts are created by the workspace owner. Open the latest invitation email to join.</p>
+          <Link href="/sign-in" className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-[12px] font-bold text-primary-foreground">Back to sign in</Link>
         </section>
       </div>
     );
   }
-
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4 py-8">
-      <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-sm">
-        <LogoMark compact />
-        <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">
-          {invitation ? 'Set your MALO password' : 'Choose a new password'}
-        </h1>
-        <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
-          {invitation
-            ? 'Your workspace account is ready. Set a password to finish joining.'
-            : 'Choose a new password to secure your account.'}
-        </p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <Field label="New password" type="password" required minLength={10} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
-          <Field label="Confirm password" type="password" required minLength={10} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" />
-          {error && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-[11px] leading-5 text-destructive">{error}</p>}
-          <Button type="submit" className="h-11 w-full" disabled={pending || !supabaseAuthConfigured}>
-            {pending ? 'Saving…' : 'Save password'}
-          </Button>
-        </form>
-      </section>
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        forceRedirectUrl={`${basePath}/workspace`}
+      />
     </div>
   );
+}
+
+function ResetPasswordRedirect() {
+  return <Redirect to="/sign-in" />;
 }
 
 function OnboardingPage() {
@@ -2050,8 +1987,8 @@ function Router() {
   return <Switch>
     <Route path="/" component={HomeRedirect} />
     <Route path="/sign-in/*?" component={LoginPage} />
-    <Route path="/sign-up/*?" component={() => <FinishAuthPage invitation />} />
-    <Route path="/reset-password/*?" component={() => <FinishAuthPage invitation={false} />} />
+    <Route path="/sign-up/*?" component={InvitationSignUpPage} />
+    <Route path="/reset-password/*?" component={ResetPasswordRedirect} />
     <Route path="/login" component={() => <Redirect to="/sign-in" />} />
     <Route path="/onboarding" component={() => <ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
     <Route path="/workspace" component={() => <ProtectedShell><DashboardPage /></ProtectedShell>} />
@@ -2071,13 +2008,55 @@ function Router() {
   </Switch>;
 }
 
+function ClerkRouter() {
+  const [, setLocation] = useLocation();
+  if (!clerkPubKey) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-background px-5 text-center">
+        <div className="max-w-lg rounded-xl border border-destructive/20 bg-card p-6">
+          <h1 className="font-bold">Clerk sign-in is not configured</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Set VITE_CLERK_PUBLISHABLE_KEY on the frontend service, then rebuild.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={clerkAppearance}
+      localization={{
+        signIn: {
+          start: {
+            title: 'Sign in to MALO',
+            subtitle: 'Use your MALO workspace account',
+          },
+        },
+        signUp: {
+          start: {
+            title: 'Join MALO',
+            subtitle: 'Create your invited workspace account',
+          },
+        },
+      }}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to))}
+    >
+      <AuthProvider>
+        <Router />
+      </AuthProvider>
+    </ClerkProvider>
+  );
+}
+
 function App() {
   return (
     <WouterRouter base={basePath}>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <Router />
-        </AuthProvider>
+        <ClerkRouter />
       </QueryClientProvider>
     </WouterRouter>
   );

@@ -21,7 +21,8 @@ import {
   MALO_CURRENCY,
   MALO_TENANT_ID,
 } from "../lib/tenant";
-import { getSupabaseAdminClient } from "../lib/supabase";
+import { getClerkClient } from "../lib/clerk";
+import { allowedCorsOrigins } from "../lib/cors";
 
 const router: IRouter = Router();
 
@@ -86,20 +87,17 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invitation redirect must be a valid URL" });
     return;
   }
+  const allowedOrigins = allowedCorsOrigins(
+    process.env.CORS_ORIGINS,
+    process.env.NODE_ENV === "production",
+  );
+  const isSameHost = redirectUrl.host === req.get("host");
   if (
-    redirectUrl.host !== req.get("host")
+    (!isSameHost && !allowedOrigins.includes(redirectUrl.origin))
+    || (process.env.NODE_ENV === "production" && redirectUrl.protocol !== "https:")
     || !redirectUrl.pathname.endsWith("/sign-up")
   ) {
     res.status(400).json({ error: "Invitation redirect must return to this workspace" });
-    return;
-  }
-
-  let supabaseAdmin;
-  try {
-    supabaseAdmin = getSupabaseAdminClient();
-  } catch (error) {
-    req.log.error({ err: error }, "Supabase admin client is not configured");
-    res.status(503).json({ error: "Invitations are temporarily unavailable" });
     return;
   }
 
@@ -124,52 +122,34 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     res.status(409).json({ error: "The workspace owner already has access" });
     return;
   }
-
-  const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-    email,
-    {
-      redirectTo: redirectUrl.toString(),
-    },
-  );
-  if (error || !data.user) {
-    const message = error?.message.toLowerCase() ?? "";
-    const isConflict =
-      error?.code === "email_exists" ||
-      error?.code === "user_already_exists" ||
-      message.includes("already registered") ||
-      message.includes("already exists");
-    req.log.warn(
-      { code: error?.code, status: error?.status },
-      "Supabase rejected a workspace invitation",
-    );
-    const isRedirectError =
-      error?.code === "redirect_url_not_allowed" ||
-      message.includes("redirect url");
-    res.status(isRedirectError ? 400 : isConflict ? 409 : 502).json({
-      error: isRedirectError
-        ? "Add this app URL to the Supabase Auth redirect allowlist"
-        : isConflict
-          ? "This email already has an account or an active invitation"
-          : "The invitation could not be sent",
-    });
+  if (existingProfile?.authProviderId) {
+    res.status(409).json({ error: "This customer already has workspace access" });
     return;
   }
 
-  const { error: metadataError } =
-    await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
-      app_metadata: {
-        ...(data.user.app_metadata ?? {}),
-        maloTenantId: MALO_TENANT_ID,
-        maloRole: "member",
-      },
+  let invitation: Awaited<
+    ReturnType<ReturnType<typeof getClerkClient>["invitations"]["createInvitation"]>
+  >;
+  try {
+    invitation = await getClerkClient().invitations.createInvitation({
+      emailAddress: email,
+      redirectUrl: redirectUrl.toString(),
+      ignoreExisting: false,
+      notify: true,
     });
-  if (metadataError) {
-    req.log.error(
-      { code: metadataError.code },
-      "Could not securely mark the invited Supabase account",
+  } catch (error) {
+    const clerkError = error as { status?: number; errors?: Array<{ code?: string }> };
+    const isConflict = clerkError.errors?.some((item) =>
+      ["form_identifier_exists", "invitation_exists", "resource_already_exists"].includes(item.code ?? ""),
+    ) ?? false;
+    req.log.warn(
+      { status: clerkError.status, codes: clerkError.errors?.map((item) => item.code) },
+      "Clerk rejected a workspace invitation",
     );
-    res.status(502).json({
-      error: "The invitation could not be fully set up. Contact the owner.",
+    res.status(isConflict ? 409 : clerkError.status === 422 ? 400 : 502).json({
+      error: isConflict
+        ? "This email already has a Clerk account or active invitation"
+        : "The invitation could not be sent",
     });
     return;
   }
@@ -179,13 +159,13 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
       const [linked] = existingProfile
         ? await tx
             .update(profilesTable)
-            .set({ authProviderId: data.user.id })
+            .set({ authProviderId: null })
             .where(eq(profilesTable.id, existingProfile.id))
             .returning({ id: profilesTable.id })
         : await tx
             .insert(profilesTable)
             .values({
-              authProviderId: data.user!.id,
+              authProviderId: null,
               name: email.split("@")[0] || "Workspace member",
               email,
               role: "Workspace Member",
@@ -222,17 +202,22 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
       }
     });
   } catch (error) {
+    try {
+      await getClerkClient().invitations.revokeInvitation(invitation.id);
+    } catch (revokeError) {
+      req.log.error({ err: revokeError }, "Could not revoke an invitation after profile setup failed");
+    }
     req.log.error(
-      { err: error, supabaseUserId: data.user.id },
-      "Could not link the invited account to a workspace profile",
+      { err: error, clerkInvitationId: invitation.id },
+      "Could not prepare the invited account's workspace profile",
     );
-    // Trusted app_metadata lets the user be provisioned on their first
-    // authenticated API request if the database is temporarily unavailable.
+    res.status(502).json({ error: "The invitation was sent, but workspace access was not set up. Contact the owner." });
+    return;
   }
 
   res.status(201).json(CreateTenantInvitationResponse.parse({
-    id: data.user.id,
-    email: data.user.email ?? email,
+    id: invitation.id,
+    email,
     status: "pending",
   }));
 });

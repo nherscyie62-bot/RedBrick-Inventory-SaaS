@@ -1,10 +1,10 @@
 ---
-name: RedBrick authentication policy
-description: Supabase Auth is the sole sign-in provider, with owner-controlled invitations for team accounts.
+name: MALO authentication policy
+description: External Clerk handles identity while Railway Postgres controls MALO access and roles.
 ---
 
-RedBrick uses Supabase Auth, not Clerk. Public self-registration stays disabled; the workspace owner invites members from Settings. The first owner account is provisioned out-of-band in Supabase Auth, then the API links the verified owner email to the workspace profile. Do not migrate passwords from Clerk.
+MALO uses the owner's external Clerk instance for sign-in and invitation emails. Public self-registration stays disabled; the workspace owner invites members from Settings. The first owner account must already exist in Clerk, then the API links its verified email to the workspace profile. MALO roles and access remain in the app database; never trust client-provided role metadata.
 
-**Why:** the user asked to stop using Clerk and have the owner add team members.
+**Why:** the user chose their own Clerk account for Railway authentication and wants the owner to control team access.
 
-**How to apply:** keep API access bearer-token authenticated, keep Supabase service-role credentials server-side, and preserve existing profile roles when linking verified emails. Before production use, ensure the owner identity, Supabase redirect allowlist, and email delivery are configured.
+**How to apply:** verify Clerk session tokens on API requests, require a verified email before linking profiles, preserve existing database roles, and let only owner-authorized invitations create member profiles.

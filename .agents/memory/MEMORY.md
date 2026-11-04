@@ -3,12 +3,12 @@
 - [Orval parameter names](orval-parameter-names.md) — mixed path/query operations can cause validator/type export collisions.
 - [Ghana cedi currency policy](ghana-cedi-currency.md) — RedBrick money displays and inputs use GHS throughout.
 - [Product sales allocation](product-sales-allocation.md) — product/category sales split posted invoice totals proportionally across line values.
-- [MALO hosting target](redbrick-hosting-target.md) — Railway hosting/Postgres with Supabase Auth; no Vercel deployments or development-record copying.
+- [MALO hosting target](redbrick-hosting-target.md) — Railway hosting/Postgres with the owner's external Clerk; no Vercel deployments or development-record copying.
 - [Invoice draft edit policy](invoice-draft-edit-policy.md) — only drafts are editable; posting locks invoices to preserve stock and account history.
 - [Credit note policy](credit-note-policy.md) — posted credits are immutable, trace to invoices or unlinked account balances, and reverse without changing stock or cash.
 - [Product archive policy](product-archive-policy.md) — archive products instead of hard-deleting them; retain stock and historical transaction links.
 - [Warehouse archive policy](warehouse-archive-policy.md) — warehouse deletion deactivates locations and preserves stock, invoice, and movement history.
 - [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.
 - [Production database setup](production-database-setup.md) — start Railway Postgres empty; retain Supabase Auth and never copy development business records.
-- [RedBrick authentication policy](redbrick-authentication.md) — Supabase Auth is invite-only; the owner manages team access in Settings.
+- [MALO authentication policy](redbrick-authentication.md) — external Clerk handles sign-in; MALO database roles and owner-controlled invitations govern workspace access.
 - [MALO branding and tax policy](malo-tax-brand-policy.md) — rates-only customer invoices, private inclusive-tax snapshots, stable history, and Ghana 2026 shared-base rules.

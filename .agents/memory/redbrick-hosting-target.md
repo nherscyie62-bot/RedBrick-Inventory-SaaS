@@ -1,10 +1,10 @@
 ---
 name: MALO hosting target
-description: Railway application hosting and Postgres with Supabase Authentication.
+description: Railway application hosting and Postgres with external Clerk Authentication.
 ---
 
-Use Railway for application hosting and Railway's built-in PostgreSQL for business data. Keep Supabase for Authentication. Do not deploy to Vercel.
+Use Railway for application hosting and Railway's built-in PostgreSQL for business data. Use the owner's external Clerk instance for Authentication. Do not deploy to Vercel.
 
-**Why:** The user explicitly selected Railway Postgres and Supabase Auth on 2026-11-04, superseding the earlier Supabase database hosting plan.
+**Why:** The user selected Railway for hosting and later chose their own Clerk instance rather than Supabase Auth.
 
-**How to apply:** Prepare separate frontend/API Railway services against a new empty business database. Do not copy development records or replace the existing development connection as part of preparation. Deployments still require user action.
+**How to apply:** Keep separate frontend/API Railway services against Railway Postgres. Do not copy development records or replace the existing development connection as part of preparation. Deployments still require user action.

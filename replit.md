@@ -38,7 +38,7 @@ Multi-tenant inventory, sales and receivables operations software for companies 
 
 ## Railway deployment
 
-- Target: Railway Postgres for business data; Supabase Auth remains invite-only.
+- Target: Railway Postgres for business data; the owner's external Clerk instance handles invite-only authentication.
 - Frontend package: `@workspace/malo-inventory`; its historical Replit artifact directory/ID stay stable.
 - See `docs/railway-deployment.md` for exact commands, environment keys, migration safeguards, and outstanding production prerequisites.
 - Use the checksum-tracked migration runner on an empty Railway database, not `push-force`; never copy development records.

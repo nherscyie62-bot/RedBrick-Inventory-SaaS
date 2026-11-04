@@ -6,14 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Session, User } from "@supabase/supabase-js";
+import { useAuth, useClerk, useUser } from "@clerk/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
-import { supabase } from "./supabase";
 
 type AuthContextValue = {
-  session: Session | null;
-  user: User | null;
+  user: NonNullable<ReturnType<typeof useUser>["user"]> | null;
   isLoading: boolean;
   signOut: () => Promise<void>;
 };
@@ -22,70 +20,29 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [session, setSession] = useState<Session | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const lastUserId = useRef<string | null>(null);
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+  const { signOut: clerkSignOut } = useClerk();
 
   useEffect(() => {
-    const client = supabase;
-    if (!client) {
-      setIsLoading(false);
-      setAuthTokenGetter(null);
-      return;
-    }
+    if (!isLoaded) return;
+    // The API is a separate Railway origin, so authenticated requests use
+    // Clerk's session token in Authorization rather than a shared cookie.
+    setAuthTokenGetter(isSignedIn ? () => getToken() : null);
+    return () => setAuthTokenGetter(null);
+  }, [getToken, isLoaded, isSignedIn]);
 
-    setAuthTokenGetter(async () => {
-      const { data } = await client.auth.getSession();
-      return data.session?.access_token ?? null;
-    });
-
-    const {
-      data: { subscription },
-    } = client.auth.onAuthStateChange((_event, nextSession) => {
-      const nextUserId = nextSession?.user.id ?? null;
-      if (lastUserId.current !== nextUserId) {
-        queryClient.clear();
-        lastUserId.current = nextUserId;
-      }
-      setSession(nextSession);
-      setIsLoading(false);
-    });
-
-    void client.auth
-      .getSession()
-      .then(({ data, error }) => {
-        if (error) {
-          setSession(null);
-        } else {
-          const nextUserId = data.session?.user.id ?? null;
-          if (lastUserId.current !== nextUserId) {
-            queryClient.clear();
-            lastUserId.current = nextUserId;
-          }
-          setSession(data.session);
-        }
-        setIsLoading(false);
-      })
-      .catch(() => {
-        setSession(null);
-        setIsLoading(false);
-      });
-
-    return () => {
-      subscription.unsubscribe();
-      setAuthTokenGetter(null);
-    };
-  }, [queryClient]);
-
-  const signOut = async () => {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
-  };
+  useEffect(() => {
+    queryClient.clear();
+  }, [queryClient, user?.id]);
 
   return (
     <AuthContext.Provider
-      value={{ session, user: session?.user ?? null, isLoading, signOut }}
+      value={{
+        user: user ?? null,
+        isLoading: !isLoaded,
+        signOut: () => clerkSignOut(),
+      }}
     >
       {children}
     </AuthContext.Provider>

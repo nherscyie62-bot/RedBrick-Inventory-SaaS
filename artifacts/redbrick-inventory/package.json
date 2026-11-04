@@ -76,7 +76,8 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.118.0",
+    "@clerk/react": "^6.18.4",
+    "@clerk/themes": "^2.4.57",
     "sirv": "^3.0.2"
   }
 }

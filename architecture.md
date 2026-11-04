@@ -63,7 +63,7 @@ The target model is:
 - active tenant validated on the server;
 - platform administration isolated from tenant administration.
 
-Production uses invite-only Supabase Auth with MALO business data in Railway Postgres. See `docs/railway-deployment.md`; development demo profiles and records must not be copied to production.
+Production uses the owner's external Clerk instance for invite-only sign-in, with MALO access roles and business data in Railway Postgres. See `docs/railway-deployment.md`; development demo profiles and records must not be copied to production.
 
 When authentication is connected, database authorization must enforce the same model with tenant-scoped policies/RLS. Frontend visibility is never the security boundary.
 

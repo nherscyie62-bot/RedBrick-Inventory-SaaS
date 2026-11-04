@@ -10,8 +10,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@clerk/backend": "^3.26.5",
+    "@clerk/express": "^2.1.86",
     "@google-cloud/storage": "^8.4.0",
-    "@supabase/supabase-js": "2.118.0",
     "@vercel/blob": "^2.8.1",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
