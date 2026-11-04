@@ -36,3 +36,24 @@ test("tax rates are frozen and invalid totals are rejected", () => {
   assert.throws(() => inclusiveTax(NaN));
   assert.throws(() => inclusiveTax(Infinity));
 });
+
+test("component rounding is half-up and the net absorbs the residual", () => {
+  const tax = inclusiveTax(0.0125);
+  assert.equal(tax.getfundAmount, 0.0003);
+  assert.equal(tax.nhilAmount, 0.0003);
+  assert.equal(tax.vatAmount, 0.0016);
+  assert.equal(tax.netAmount, 0.0103);
+});
+
+test("tax snapshots reconcile across a deterministic four-decimal amount range", () => {
+  for (let units = 0n; units <= 10000n; units += 17n) {
+    const tax = inclusiveTax(Number(units) / 10000);
+    assert.equal(
+      toUnits(tax.netAmount) + toUnits(tax.getfundAmount) + toUnits(tax.nhilAmount) + toUnits(tax.vatAmount),
+      units,
+    );
+    assert.ok(tax.netAmount >= 0);
+    assert.equal(tax.currency, "GHS");
+    assert.deepEqual([tax.getfundRate, tax.nhilRate, tax.vatRate], ["2.5", "2.5", "15"]);
+  }
+});

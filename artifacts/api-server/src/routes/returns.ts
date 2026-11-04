@@ -13,6 +13,7 @@ import {
 } from "@workspace/db";
 import { MALO_TENANT_ID } from "../lib/tenant";
 import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
+import { historicalReturnCostUnits } from "../lib/returnValuation";
 
 const router: IRouter = Router();
 const reasons = new Set(["wrong_item", "damaged", "quality_issue", "customer_changed_mind", "other"]);
@@ -213,9 +214,7 @@ router.post("/returns", async (req, res): Promise<void> => {
         eq(inventoryMovementsTable.reference, invoice.number),
         eq(inventoryMovementsTable.movementType, "stock_out"),
       ));
-      const soldQty = sold.reduce((sum, row) => sum + toUnits(row.quantity), 0n);
-      const costValue = sold.reduce((sum, row) => sum + lineAmount(row.quantity, row.unitCost), 0n);
-      costs.set(productId, soldQty > 0n ? (costValue + soldQty / 2n) / soldQty : 0n);
+      costs.set(productId, historicalReturnCostUnits(sold));
     }
     const [warehouse] = await tx.select().from(warehousesTable).where(and(
       eq(warehousesTable.id, invoice.warehouseId), eq(warehousesTable.tenantId, MALO_TENANT_ID),

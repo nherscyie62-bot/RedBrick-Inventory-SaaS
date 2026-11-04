@@ -41,3 +41,28 @@ test("calendar dates do not normalize invalid days", () => {
     assert.equal(validCalendarDate(value), false);
   }
 });
+
+test("cent rounding handles the half-cent boundary without double rounding", () => {
+  assert.equal(unitsDecimal(invoiceLineAmount(1, 0.0049)), "0.0000");
+  assert.equal(unitsDecimal(invoiceLineAmount(1, 0.005)), "0.0100");
+  assert.equal(unitsDecimal(invoiceLineAmount(1.2345, 3.3333)), "4.1100");
+});
+
+test("frontend draft and backend totals agree across deterministic fractional inputs", () => {
+  const lines = Array.from({ length: 150 }, (_, index) => ({
+    quantity: ((index + 1) / 100).toFixed(2),
+    unitPrice: ((index + 101) / 100).toFixed(2),
+  }));
+  const backend = unitsNumber(lines.reduce((sum, line) =>
+    sum + invoiceLineAmount(Number(line.quantity), Number(line.unitPrice)), 0n));
+  assert.equal(invoiceDraftTotal(lines), backend);
+});
+
+test("calendar validation follows leap-century and month-length rules", () => {
+  for (const value of ["2000-02-29", "2026-01-31", "2026-04-30"]) {
+    assert.equal(validCalendarDate(value), true);
+  }
+  for (const value of ["1900-02-29", "2026-04-31", "2026-00-10", "2026-01-00"]) {
+    assert.equal(validCalendarDate(value), false);
+  }
+});
