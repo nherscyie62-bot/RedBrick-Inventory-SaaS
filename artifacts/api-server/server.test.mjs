@@ -121,4 +121,16 @@ describe("isolated API HTTP boundaries", () => {
     assert.equal(typeof body.error, "string");
     assert.ok(body.error.length > 0);
   });
+
+  test("oversized JSON retains HTTP 413 with a structured error", async () => {
+    const response = await fetch(`${base}/api/invoices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notes: "x".repeat(110_000) }),
+    });
+    assert.equal(response.status, 413);
+    assert.match(response.headers.get("content-type") ?? "", /application\/json/);
+    assert.equal((await response.json()).error, "Request body is too large");
+    assert.equal((await fetch(`${base}/api/healthz`)).status, 200);
+  });
 });

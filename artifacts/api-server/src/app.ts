@@ -5,6 +5,7 @@ import { clerkMiddleware } from "@clerk/express";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { allowedCorsOrigins } from "./lib/cors";
+import { apiErrorHandler } from "./lib/apiErrorHandler";
 
 const app: Express = express();
 
@@ -44,5 +45,6 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
+app.use(apiErrorHandler);
 
 export default app;

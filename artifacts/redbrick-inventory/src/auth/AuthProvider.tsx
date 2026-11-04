@@ -2,7 +2,6 @@ import {
   createContext,
   useContext,
   useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -20,17 +19,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, getToken, sessionId } = useAuth();
   const { user } = useUser();
   const { signOut: clerkSignOut } = useClerk();
+  const sessionKey = !isLoaded ? null : isSignedIn ? sessionId : "signed-out";
+  const [boundSession, setBoundSession] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!isLoaded || !sessionKey) return;
     // The API is a separate Railway origin, so authenticated requests use
     // Clerk's session token in Authorization rather than a shared cookie.
     setAuthTokenGetter(isSignedIn ? () => getToken() : null);
+    setBoundSession(sessionKey);
     return () => setAuthTokenGetter(null);
-  }, [getToken, isLoaded, isSignedIn]);
+  }, [getToken, isLoaded, isSignedIn, sessionKey]);
 
   useEffect(() => {
     queryClient.clear();
@@ -40,7 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user: user ?? null,
-        isLoading: !isLoaded,
+        // Do not mount API consumers before the current session's token getter.
+        isLoading: !isLoaded || !sessionKey || boundSession !== sessionKey || (isSignedIn && !user),
         signOut: () => clerkSignOut(),
       }}
     >

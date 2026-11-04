@@ -16,6 +16,7 @@ import {
 } from "@workspace/db";
 import { MALO_TENANT_ID } from "../lib/tenant";
 import { lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
+import { writeoffAuditLines } from "../lib/writeoffAudit";
 
 const router: IRouter = Router();
 const reasons = new Set(["damaged", "expired", "obsolete", "missing", "other"]);
@@ -177,7 +178,7 @@ router.post("/writeoffs", async (req, res): Promise<void> => {
     await tx.insert(auditLogsTable).values({
       tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string,
       action: "writeoff.requested", entityType: "writeoff", entityId: created.id,
-      afterValue: { number: `WOF-${String(count.value + 1).padStart(5, "0")}`, reason: input.reason, lines },
+      afterValue: { number: `WOF-${String(count.value + 1).padStart(5, "0")}`, reason: input.reason, lines: writeoffAuditLines(lines) },
     });
     return { id: created.id };
   });

@@ -69,7 +69,7 @@ Storage variables depend on the provider, not on the database. Existing adapters
 
 1. Add an **empty** Railway Postgres service.
 2. Set the API's `DATABASE_URL` to a Railway service reference to that database.
-3. Configure the API pre-deploy command above. On a first deployment it applies all three canonical SQL migrations.
+3. Configure the API pre-deploy command above. On a first deployment it applies all canonical SQL migrations.
 4. The runner ignores non-migration files; uses a database advisory lock; applies each migration with its checksum-history insert in a transaction; skips matching applied migrations; and fails if an applied file changes.
 5. The bootstrap creates MALO workspace settings only. It does not create test products, customers, invoices, stock, payments, users, or demo profiles.
 

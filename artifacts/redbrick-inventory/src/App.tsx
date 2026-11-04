@@ -4,6 +4,7 @@ import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
 import { ClerkLoadStatus } from '@/auth/ClerkLoadStatus';
+import { WorkspaceAccessGate } from '@/auth/WorkspaceAccessGate';
 import { getClerkPublishableKey } from '@/auth/clerk-config';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import {
@@ -136,9 +137,9 @@ const clerkAppearance = {
     borderRadius: '0.75rem',
   },
   elements: {
-    rootBox: 'w-full flex justify-center',
-    cardBox: 'bg-[#fffefa] rounded-2xl w-[440px] max-w-full overflow-hidden shadow-none',
-    card: '!shadow-none !border-0 !bg-transparent !rounded-none',
+    rootBox: 'w-full min-w-0 max-w-full flex justify-center',
+    cardBox: 'bg-[#fffefa] rounded-2xl w-full min-w-0 max-w-[440px] overflow-hidden shadow-none',
+    card: '!w-full !min-w-0 !max-w-full !px-5 sm:!px-10 !shadow-none !border-0 !bg-transparent !rounded-none',
     footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
     headerTitle: 'font-extrabold tracking-tight text-[#1b2638]',
     headerSubtitle: 'text-[#68758a]',
@@ -1823,7 +1824,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function ProtectedShell({ children }: { children: ReactNode }) {
-  return <ProtectedRoute><AppShell>{children}</AppShell></ProtectedRoute>;
+  return <ProtectedRoute><WorkspaceAccessGate><AppShell>{children}</AppShell></WorkspaceAccessGate></ProtectedRoute>;
 }
 
 function LoginPage() {
@@ -1838,8 +1839,8 @@ function LoginPage() {
         </div>
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>MALO / 01</span><span>Built for the floor</span></div>
       </div>
-      <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
-        <div className="w-full max-w-[440px] rb-enter">
+      <div className="flex min-w-0 flex-1 items-center justify-center p-5 sm:p-10">
+        <div className="w-full min-w-0 max-w-[440px] rb-enter">
           <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
           <div className="mb-8">
             <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div>
