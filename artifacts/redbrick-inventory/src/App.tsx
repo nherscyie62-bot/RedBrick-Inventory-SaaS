@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { ClerkProvider, SignIn, SignUp, useUser } from '@clerk/react';
-import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
+import { ClerkLoadStatus } from '@/auth/ClerkLoadStatus';
+import { getClerkPublishableKey } from '@/auth/clerk-config';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import {
   Activity,
@@ -105,10 +106,7 @@ const queryClient = new QueryClient({
 });
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
-const clerkPubKey = publishableKeyFromHost(
-  window.location.hostname,
-  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
-);
+const clerkPubKey = getClerkPublishableKey(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY);
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
 function stripBase(path: string) {
@@ -1814,7 +1812,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 function HomeRedirect() {
   const { isLoading, user } = useMaloAuth();
   if (isLoading) {
-    return <div className="min-h-[100dvh] bg-background" aria-label="Loading MALO" />;
+    return <div className="grid min-h-[100dvh] place-items-center bg-background px-5" aria-label="Loading MALO"><ClerkLoadStatus /></div>;
   }
   return <Redirect to={user ? "/workspace" : "/sign-in"} />;
 }
@@ -1822,7 +1820,7 @@ function HomeRedirect() {
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isLoading, user } = useMaloAuth();
   if (isLoading) {
-    return <div className="min-h-[100dvh] bg-background" aria-label="Checking session" />;
+    return <div className="grid min-h-[100dvh] place-items-center bg-background px-5" aria-label="Checking session"><ClerkLoadStatus /></div>;
   }
   if (!user) {
     return <Redirect to="/sign-in" />;
@@ -1854,6 +1852,7 @@ function LoginPage() {
             <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to MALO</h2>
             <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
           </div>
+          <ClerkLoadStatus />
           <SignIn
             routing="path"
             path={`${basePath}/sign-in`}
@@ -1877,7 +1876,7 @@ function InvitationSignUpPage() {
   const { isLoaded, isSignedIn } = useUser();
   const hasInvitationTicket = new URLSearchParams(window.location.search).has('__clerk_ticket');
 
-  if (!isLoaded) return <div className="min-h-[100dvh] bg-background" aria-label="Checking invitation" />;
+  if (!isLoaded) return <div className="grid min-h-[100dvh] place-items-center bg-background px-5" aria-label="Checking invitation"><ClerkLoadStatus /></div>;
   if (isSignedIn) return <Redirect to="/workspace" />;
   if (!hasInvitationTicket) {
     return (

@@ -153,3 +153,9 @@ railway up --service malo-inventory
 `.railwayignore` excludes local environment files, workspace metadata, attachments, dependencies, and build output from CLI uploads. Source code and the canonical SQL migrations remain included.
 
 Finally, configure the generated frontend domain in the external Clerk instance as required, rebuild the frontend after adding its publishable key, and verify owner sign-in and invitation acceptance. Creating domains and saving URL settings does not upload code or run database migrations; those happen during deployment.
+
+### A sign-in page with no form
+
+If the branded page loads but the form does not, inspect the browser console for Clerk script-loading errors. The frontend must use the configured external `VITE_CLERK_PUBLISHABLE_KEY` unchanged; it must not derive a Clerk instance from the Railway hostname.
+
+After updating frontend code or this build-time key, upload the current source again with `railway up --service malo-inventory`. A restart or redeployment of an older source snapshot will not include the workspace fix. No API redeployment or database migration is required for a frontend-only correction.

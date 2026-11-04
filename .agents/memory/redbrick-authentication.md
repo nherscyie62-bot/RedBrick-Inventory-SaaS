@@ -8,3 +8,9 @@ MALO uses the owner's external Clerk instance for sign-in and invitation emails.
 **Why:** the user chose their own Clerk account for Railway authentication and wants the owner to control team access.
 
 **How to apply:** verify Clerk session tokens on API requests, require a verified email before linking profiles, preserve existing database roles, and let only owner-authorized invitations create member profiles.
+
+External Clerk publishable keys must be used unchanged, including production keys. Never derive the Clerk instance from the Railway hosting hostname.
+
+**Why:** Clerk's internal host-based helper preserves development keys but replaces supplied production keys with a key for `clerk.<hosting-hostname>`. That behavior is for host-managed instances, not the owner's external Clerk application; on Railway it targets an unrelated endpoint and the sign-in widget can fail before mounting.
+
+**How to apply:** keep the configured external instance for every hosting domain, fail explicitly when configuration is missing, and preserve regression coverage for both production and development keys.
