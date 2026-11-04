@@ -96,4 +96,57 @@ This creates and removes only its own uniquely named test database. Do not run t
 - Confirm owner sign-in, member invitation, invoice posting, payment receipts, statements, and authorized tax-audit export after deployment.
 - Choose/configure persistent evidence storage separately. An app/database deployment alone does not make uploads production-ready.
 
-No Railway resources are created, no Git push/deployment occurs, and no production database is changed by this preparation.
+## Railway project setup
+
+A private **MALO** project has been created, with the `production` environment. The following configuration is **staged only**, not running:
+
+- `Postgres`: Railway PostgreSQL template with a persistent volume and Railway-generated credentials.
+- `api-server`: API build/start commands, `/api/healthz`, and the database migration pre-deploy command.
+- `malo-inventory`: frontend build command `PORT=3000 BASE_PATH=/ pnpm --filter @workspace/malo-inventory run build`, production start command without a hardcoded runtime port, and `/healthz`.
+- All services are staged in `iad`, matching the database region.
+
+Project ID: `b41add36-e9cf-47db-8fda-26fb6199efbd`.
+Environment ID: `511addf2-22a4-4291-b865-b1384ebf5f9c`.
+
+### Finish in Railway before deploying code
+
+1. Open the MALO project's production environment.
+2. Securely add these **shared variables** in Railway's environment settings, using keys from the same Supabase Auth project:
+   - `SUPABASE_PUBLISHABLE_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+3. Review and apply the staged configuration in Railway. This provisions PostgreSQL and starts billable infrastructure; the two app services still have no source.
+4. Generate a public Railway domain for **both** app services in Settings → Networking before deploying their code. If Railway cannot generate domains until the services exist, do this immediately after applying the staged resources.
+5. Confirm these references resolve before uploading/building code:
+
+| Service | Variable | Railway reference |
+| --- | --- | --- |
+| API | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+| API | `CORS_ORIGINS` | `https://${{malo-inventory.RAILWAY_PUBLIC_DOMAIN}}` |
+| API | `SUPABASE_PUBLISHABLE_KEY` | `${{shared.SUPABASE_PUBLISHABLE_KEY}}` |
+| API | `SUPABASE_SERVICE_ROLE_KEY` | `${{shared.SUPABASE_SERVICE_ROLE_KEY}}` |
+| Frontend | `VITE_API_URL` | `https://${{api-server.RAILWAY_PUBLIC_DOMAIN}}` |
+| Frontend | `VITE_SUPABASE_URL` | `${{api-server.SUPABASE_URL}}` |
+| Frontend | `VITE_SUPABASE_PUBLISHABLE_KEY` | `${{shared.SUPABASE_PUBLISHABLE_KEY}}` |
+
+The existing non-secret Supabase URL and owner email were copied into the staged API configuration. Secret values were not read or transferred. Shared-key references remain unresolved until those shared variables are added. Domain references remain unresolved until public domains are generated. Do not deploy with unresolved references.
+
+### Upload from this workspace
+
+The Railway CLI is installed. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**. In the workspace Shell, run:
+
+```sh
+railway login --browserless
+railway link --project b41add36-e9cf-47db-8fda-26fb6199efbd --environment production
+```
+
+After the variables/domains above are configured and Postgres is healthy, trigger the deployments yourself from the repository root:
+
+```sh
+railway up --service api-server
+# Wait for API build, migration, and health check success before continuing.
+railway up --service malo-inventory
+```
+
+`.railwayignore` excludes local environment files, workspace metadata, attachments, dependencies, and build output from CLI uploads. Source code and the canonical SQL migrations remain included.
+
+Finally, update Supabase Auth redirect URLs to the frontend's generated domain and verify sign-in/invitations. No Git push or live deployment has been triggered by the agent, and the development database is unchanged.

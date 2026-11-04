@@ -1,0 +1,25 @@
+# Upload source only; never send local credentials or workspace data.
+.git/
+.agents/
+.local/
+.cache/
+.config/
+.railway/
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+attached_assets/
+generated-artifacts/
+screenshots/
+coverage/
+tmp/
+.replit
+.replitignore
+replit.nix
+**/.replit-artifact/
