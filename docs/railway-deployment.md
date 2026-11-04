@@ -96,41 +96,50 @@ This creates and removes only its own uniquely named test database. Do not run t
 
 ## Railway project setup
 
-A private **MALO** project has been created, with the `production` environment. The following configuration is **staged only**, not running:
+The **MALO** project has a `production` environment with these resources. Service provisioning and source deployment are separate steps; use `railway status` to check their current runtime state.
 
 - `Postgres`: Railway PostgreSQL template with a persistent volume and Railway-generated credentials.
 - `api-server`: API build/start commands, `/api/healthz`, and the database migration pre-deploy command.
 - `malo-inventory`: frontend build command `PORT=3000 BASE_PATH=/ pnpm --filter @workspace/malo-inventory run build`, production start command without a hardcoded runtime port, and `/healthz`.
-- All services are staged in `iad`, matching the database region.
+- App services are configured in `iad`, matching the database region.
 
 Project ID: `b41add36-e9cf-47db-8fda-26fb6199efbd`.
 Environment ID: `511addf2-22a4-4291-b865-b1384ebf5f9c`.
+
+Generated service URLs:
+
+- Frontend: `https://malo-inventory-production.up.railway.app`
+- API: `https://api-server-production-2cd8.up.railway.app`
+
+Both domains route to port `8080`, and both services have runtime `PORT=8080`. A registered domain does not mean the application has been deployed or passed its health check.
 
 ### Finish in Railway before deploying code
 
 1. Open the MALO project's production environment.
 2. Add the external Clerk keys to Railway: `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY` on the API service, plus `VITE_CLERK_PUBLISHABLE_KEY` on the frontend service. Add the frontend key before its build, because Vite embeds it at build time.
-3. Review and apply the staged configuration in Railway. This provisions PostgreSQL and starts billable infrastructure; the two app services still have no source.
-4. Generate a public Railway domain for **both** app services in Settings → Networking before deploying their code. If Railway cannot generate domains until the services exist, do this immediately after applying the staged resources.
+3. Confirm Postgres is healthy. Review any pending source changes separately: an API GitHub repository/branch connection remains staged. Applying that connection can trigger a build of the GitHub revision rather than the local workspace code. Do not blindly apply it when using CLI uploads.
+4. Confirm the two public Railway domains listed above are present in Settings → Networking.
 5. Confirm these references resolve before uploading/building code:
 
-| Service | Variable | Railway reference |
+| Service | Variable | Required mapping |
 | --- | --- | --- |
 | API | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-| API | `CORS_ORIGINS` | `https://${{malo-inventory.RAILWAY_PUBLIC_DOMAIN}}` |
-| Frontend | `VITE_API_URL` | `https://${{api-server.RAILWAY_PUBLIC_DOMAIN}}` |
+| API | `CORS_ORIGINS` | `https://malo-inventory-production.up.railway.app` |
+| API and frontend | `PORT` | `8080` |
+| Frontend | `VITE_API_URL` | `https://api-server-production-2cd8.up.railway.app` |
 | Frontend | `VITE_CLERK_PUBLISHABLE_KEY` | Set from the external Clerk instance |
 
-The existing owner email and database references remain in the staged configuration. Clerk keys must be added securely by the owner, and public domains must be generated before setting `CORS_ORIGINS` or the frontend build. Do not deploy with unresolved references. After the Clerk-based release is confirmed, remove obsolete Supabase Auth variables from both Railway services; do not remove the Railway database connection.
+The URL mappings and runtime ports above were saved with deployments skipped. Clerk keys must be added securely by the owner. Keep `MALO_OWNER_EMAIL` and the Railway database reference configured; never copy development business records into production. Do not deploy with unresolved references. After the Clerk-based release is confirmed, remove obsolete Supabase Auth variables from both Railway services; do not remove the Railway database connection.
 
 ### Upload from this workspace
 
-The current standalone Railway CLI is installed in the ignored `.local/bin` directory. Put that directory first on PATH so the Shell does not use the older system CLI. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**. From the repository root in the workspace Shell, run:
+The current standalone Railway CLI is installed in the ignored `.local/bin` directory. Put that directory first on PATH so the Shell does not use the older system CLI. The connected Railway integration authorizes service configuration, but **does not log the terminal CLI in**.
+
+A project-scoped `RAILWAY_TOKEN` is saved in workspace Secrets for MALO's production environment. The CLI identifies the project/environment from this token; no interactive login or project link is required. Never print the token. From the repository root in the workspace Shell, run:
 
 ```sh
 export PATH="$PWD/.local/bin:$PATH"
-railway login --browserless
-railway link --project b41add36-e9cf-47db-8fda-26fb6199efbd --environment production
+railway status
 ```
 
 After the variables/domains above are configured and Postgres is healthy, trigger the deployments yourself from the repository root:
@@ -143,4 +152,4 @@ railway up --service malo-inventory
 
 `.railwayignore` excludes local environment files, workspace metadata, attachments, dependencies, and build output from CLI uploads. Source code and the canonical SQL migrations remain included.
 
-Finally, allow the generated frontend domain in Clerk, rebuild the frontend after adding its publishable key, and verify owner sign-in and invitation acceptance. No Git push or live deployment has been triggered by the agent, and the development database is unchanged.
+Finally, configure the generated frontend domain in the external Clerk instance as required, rebuild the frontend after adding its publishable key, and verify owner sign-in and invitation acceptance. Creating domains and saving URL settings does not upload code or run database migrations; those happen during deployment.
