@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "RedBrick Inventory SaaS"
+title = "MALO FOOD INDUSTRIES"
 description = "A multi-tenant inventory, sales and receivables platform for companies managing physical goods across warehouses."
 version = "1.0.0"
 id = "artifacts/redbrick-inventory"

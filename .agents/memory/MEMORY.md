@@ -11,3 +11,4 @@
 - [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.
 - [Production database setup](production-database-setup.md) — start Supabase empty; do not copy development records. Use a pooler rather than the IPv6-only direct endpoint.
 - [RedBrick authentication policy](redbrick-authentication.md) — Supabase Auth is invite-only; the owner manages team access in Settings.
+- [MALO branding and tax policy](malo-tax-brand-policy.md) — rates-only customer invoices, private inclusive-tax snapshots, stable history, and Ghana 2026 shared-base rules.

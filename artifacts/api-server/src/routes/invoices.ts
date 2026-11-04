@@ -20,12 +20,14 @@ import {
   inventoryBalancesTable,
   invoiceLinesTable,
   invoicesTable,
+  invoiceTaxSnapshotsTable,
   productsTable,
   tenantSettingsTable,
   warehousesTable,
   inventoryMovementsTable,
 } from "@workspace/db";
 import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { inclusiveTax } from "../lib/inclusiveTax";
 import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -45,6 +47,7 @@ async function invoiceResponse(id: string) {
       subtotal: invoicesTable.subtotal,
       discountAmount: invoicesTable.discountAmount,
       taxAmount: invoicesTable.taxAmount,
+      taxInclusive: sql<boolean>`${invoiceTaxSnapshotsTable.invoiceId} IS NOT NULL`,
       total: invoicesTable.total,
       amountPaid: invoicesTable.amountPaid,
       creditedAmount: invoicesTable.creditedAmount,
@@ -52,6 +55,7 @@ async function invoiceResponse(id: string) {
       createdAt: invoicesTable.createdAt,
     })
     .from(invoicesTable)
+    .leftJoin(invoiceTaxSnapshotsTable, eq(invoiceTaxSnapshotsTable.invoiceId, invoicesTable.id))
     .innerJoin(customersTable, eq(customersTable.id, invoicesTable.customerId))
     .innerJoin(warehousesTable, eq(warehousesTable.id, invoicesTable.warehouseId))
     .where(
@@ -105,6 +109,22 @@ router.get("/invoices/:invoiceId", async (req, res): Promise<void> => {
   const invoice = await invoiceResponse(parsed.data.invoiceId);
   if (!invoice) { res.status(404).json({ error: "Invoice not found" }); return; }
   res.json(GetInvoiceResponse.parse(invoice));
+});
+
+// Owner-only internal audit data, deliberately separate from customer documents.
+router.get("/invoices/:invoiceId/tax-audit", async (req, res): Promise<void> => {
+  if (res.locals.identityRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can view tax audit records" }); return;
+  }
+  const parsed = GetInvoiceParams.safeParse(req.params);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid invoice ID" }); return; }
+  const [snapshot] = await db.select().from(invoiceTaxSnapshotsTable).where(and(
+    eq(invoiceTaxSnapshotsTable.invoiceId, parsed.data.invoiceId),
+    eq(invoiceTaxSnapshotsTable.tenantId, REDBRICK_TENANT_ID),
+  )).limit(1);
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!snapshot) { res.status(404).json({ error: "No inclusive-tax snapshot exists for this legacy invoice" }); return; }
+  res.json({ ...snapshot.breakdown, calculatedAt: snapshot.calculatedAt.toISOString() });
 });
 
 router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
@@ -229,8 +249,12 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       return { error: "Invoice discount cannot exceed the updated subtotal", status: 400 as const };
     }
     const discountAmount = unitsNumber(discountUnits);
-    const totalUnits = toUnits(subtotal) - discountUnits + toUnits(invoice.taxAmount);
+    if (issueDate < "2026-01-01") {
+      return { error: "The current inclusive tax policy applies from 1 January 2026", status: 400 as const };
+    }
+    const totalUnits = toUnits(subtotal) - discountUnits;
     const total = unitsNumber(totalUnits);
+    const taxBreakdown = inclusiveTax(total);
     const previousLines = await tx
       .select({
         productId: invoiceLinesTable.productId,
@@ -259,11 +283,17 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
         dueDate,
         subtotal,
         discountAmount,
+        // Inclusive tax is already in line prices, never added again.
+        taxAmount: 0,
         total,
         notes: input.notes,
         updatedAt: new Date(),
       })
       .where(eq(invoicesTable.id, invoice.id));
+    await tx.insert(invoiceTaxSnapshotsTable).values({
+      invoiceId: invoice.id, tenantId: REDBRICK_TENANT_ID, breakdown: taxBreakdown,
+    }).onConflictDoUpdate({ target: invoiceTaxSnapshotsTable.invoiceId,
+      set: { breakdown: taxBreakdown, calculatedAt: new Date() } });
     await tx.delete(invoiceLinesTable).where(eq(invoiceLinesTable.invoiceId, invoice.id));
     await tx.insert(invoiceLinesTable).values(
       lines.map((line) => ({
@@ -307,6 +337,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
           unitPrice,
           lineTotal,
         })),
+        taxBreakdown,
       },
     });
     return { id: invoice.id };
@@ -341,6 +372,10 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
   if (dueDate < issueDate) {
     res.status(400).json({ error: "Due date cannot be before the issue date" });
+    return;
+  }
+  if (issueDate < "2026-01-01") {
+    res.status(400).json({ error: "The current inclusive tax policy applies from 1 January 2026" });
     return;
   }
   const [customer, warehouse] = await Promise.all([
@@ -416,13 +451,14 @@ router.post("/invoices", async (req, res): Promise<void> => {
   }
   const discountAmount = unitsNumber(discountUnits);
   const total = unitsNumber(toUnits(subtotal) - discountUnits);
+  const taxBreakdown = inclusiveTax(total);
 
   const [invoice] = await db.transaction(async (tx) => {
     const [settings] = await tx.select().from(tenantSettingsTable)
       .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID)).limit(1).for("update");
     const [count] = await tx.select({ count: sql<number>`count(*)::int` }).from(invoicesTable)
       .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID));
-    const number = `${settings?.invoicePrefix ?? "RBS"}-${String(count.count + 1).padStart(5, "0")}`;
+    const number = `${settings?.invoicePrefix ?? "MALO"}-${String(count.count + 1).padStart(5, "0")}`;
     const [created] = await tx
       .insert(invoicesTable)
       .values({
@@ -440,6 +476,9 @@ router.post("/invoices", async (req, res): Promise<void> => {
         createdByProfileId: res.locals.profileId as string | undefined,
       })
       .returning({ id: invoicesTable.id });
+    await tx.insert(invoiceTaxSnapshotsTable).values({
+      invoiceId: created.id, tenantId: REDBRICK_TENANT_ID, breakdown: taxBreakdown,
+    });
 
     await tx.insert(invoiceLinesTable).values(
       lines.map((line) => ({
@@ -457,7 +496,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       action: "invoice.draft.created",
       entityType: "invoice",
       entityId: created.id,
-      afterValue: { number, customerId: input.customerId, subtotal, discountAmount, total },
+      afterValue: { number, customerId: input.customerId, subtotal, discountAmount, total, taxBreakdown },
     });
     return [created];
   });
@@ -642,6 +681,12 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       });
     }
 
+    const [taxSnapshot] = await tx.select().from(invoiceTaxSnapshotsTable)
+      .where(eq(invoiceTaxSnapshotsTable.invoiceId, invoice.id)).limit(1);
+    if (taxSnapshot && toUnits(taxSnapshot.breakdown.inclusiveTotal) !== toUnits(invoice.total)) {
+      throw new Error("Invoice total does not match its tax audit snapshot");
+    }
+
     await tx
       .update(invoicesTable)
       .set({ status: "issued", updatedAt: new Date() })
@@ -673,6 +718,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         number: invoice.number,
         total: Number(invoice.total),
         warehouseId: invoice.warehouseId,
+        taxBreakdown: taxSnapshot?.breakdown ?? null,
       },
     });
     return { id: invoice.id };

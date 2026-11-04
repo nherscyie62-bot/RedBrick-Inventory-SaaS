@@ -58,7 +58,7 @@ export const tenantSettingsTable = pgTable("tenant_settings", {
   address: text("address").notNull().default(""),
   phone: text("phone").notNull().default(""),
   email: text("email").notNull().default(""),
-  invoicePrefix: text("invoice_prefix").notNull().default("RBS"),
+  invoicePrefix: text("invoice_prefix").notNull().default("MALO"),
   defaultPaymentTerms: numeric("default_payment_terms", {
     precision: 4,
     scale: 0,

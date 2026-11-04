@@ -20,6 +20,7 @@
 export * from "./redbrick";
 export * from "./inventory";
 export * from "./invoices";
+export * from "./invoiceTax";
 export * from "./payments";
 export * from "./creditNotes";
 export * from "./storageUploads";

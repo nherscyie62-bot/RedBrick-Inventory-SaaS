@@ -3,7 +3,7 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: Phase 0 contract for the RedBrick multi-tenant inventory SaaS.
+  description: MALO FOOD INDUSTRIES inventory, invoicing and customer accounts.
 servers:
   - url: /api
     description: Base API path
@@ -688,6 +688,29 @@ paths:
           description: Credit note not found
         "409":
           description: Credit note has already been reversed
+
+  /invoices/{invoiceId}/tax-audit:
+    get:
+      operationId: getInvoiceTaxAudit
+      tags: [invoices]
+      summary: Owner-only internal invoice tax snapshot, never customer-facing
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stored audit snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceTaxAudit"
+        "403":
+          description: Only the workspace owner can access tax audit data
+        "404":
+          description: No inclusive-tax snapshot exists for this legacy invoice
 
   /invoices/{invoiceId}/post:
     post:
@@ -1560,6 +1583,9 @@ components:
     Invoice:
       type: object
       properties:
+        taxInclusive:
+          type: boolean
+          description: Whether line prices and the discounted total include Ghana 2026 standard taxes. Component amounts are internal-only.
         id:
           type: string
         number:
@@ -1605,6 +1631,37 @@ components:
           type: string
           format: date-time
       required: [id, number, customerId, customerName, warehouseId, warehouseName, status, issueDate, dueDate, subtotal, discountAmount, taxAmount, total, amountPaid, creditedAmount, outstandingAmount, notes, lines, createdAt]
+
+    InvoiceTaxAudit:
+      type: object
+      properties:
+        policy:
+          type: string
+        currency:
+          type: string
+        getfundRate:
+          type: string
+        nhilRate:
+          type: string
+        vatRate:
+          type: string
+        inclusiveTotal:
+          type: number
+        netAmount:
+          type: number
+        getfundAmount:
+          type: number
+        nhilAmount:
+          type: number
+        vatAmount:
+          type: number
+        totalTax:
+          type: number
+        rounding:
+          type: string
+        calculatedAt:
+          type: string
+      required: [policy, currency, getfundRate, nhilRate, vatRate, inclusiveTotal, netAmount, getfundAmount, nhilAmount, vatAmount, totalTax, rounding, calculatedAt]
 
     InvoiceLineInput:
       type: object

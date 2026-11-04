@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { useLocation, useSearch } from 'wouter';
 import { AlertCircle, ArrowLeft, Printer, ReceiptText, Search, X } from 'lucide-react';
-import redbrickWordmark from './redbrick-wordmark.png';
+import { BUSINESS_NAME, maloLogo } from '../lib/brand';
 import {
   getGetCustomerStatementQueryKey,
   getGetDashboardActivityQueryKey,
   getGetDashboardSummaryQueryKey,
   getGetInvoiceQueryKey,
+  getGetInvoiceTaxAuditQueryKey,
   getGetTenantContextQueryKey,
   getGetTenantSettingsQueryKey,
   getListCreditNotesQueryKey,
@@ -19,6 +20,7 @@ import {
   useCreatePayment,
   useGetCustomerStatement,
   useGetInvoice,
+  useGetInvoiceTaxAudit,
   useGetTenantContext,
   useGetTenantSettings,
   useListCreditNotes,
@@ -78,6 +80,8 @@ export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string
         {invoiceQuery.isError && <ErrorBox error={invoiceQuery.error} retry={() => void invoiceQuery.refetch()} />}
         {(tenantQuery.isError || settingsQuery.isError || customerQuery.isError) && <ErrorBox error={tenantQuery.error ?? settingsQuery.error ?? customerQuery.error} />}
         {invoice && <InvoicePrint invoice={invoice} currency={currency} tenant={tenantQuery.data} settings={settingsQuery.data} customer={customer} />}
+        {invoice?.taxInclusive && tenantQuery.data?.currentUser.role === 'Tenant Owner' && <InternalTaxAudit invoiceId={invoice.id} />}
+        {invoice && !invoice.taxInclusive && <p className="mt-5 text-xs text-muted-foreground print:hidden">Legacy invoice: historical amounts are unchanged. No inclusive-tax snapshot was recorded.</p>}
       </div>
     </div>
     {printReady && invoice && tenantQuery.data && settingsQuery.data && customer
@@ -86,9 +90,30 @@ export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string
   </div>, document.body);
 }
 
+function InternalTaxAudit({ invoiceId }: { invoiceId: string }) {
+  const query = useGetInvoiceTaxAudit(invoiceId, { query: { queryKey: getGetInvoiceTaxAuditQueryKey(invoiceId), staleTime: 0, gcTime: 0 } });
+  if (query.isLoading) return <p className="mt-5 text-xs text-muted-foreground">Loading internal tax record…</p>;
+  if (query.isError) return <div className="mt-5 print:hidden"><ErrorBox error={query.error} retry={() => void query.refetch()} /></div>;
+  const audit = query.data;
+  if (!audit) return <p className="mt-5 text-xs text-muted-foreground print:hidden">Legacy invoice: no inclusive-tax snapshot was recorded. Historical amounts have not been recalculated.</p>;
+  const rows = [['Net taxable value', audit.netAmount], ['GETFund (2.5%)', audit.getfundAmount], ['NHIL (2.5%)', audit.nhilAmount], ['VAT (15%)', audit.vatAmount], ['Total tax included', audit.totalTax], ['Clean total', audit.inclusiveTotal]] as const;
+  const download = () => {
+    const csv = ['Invoice ID,Policy,Calculated at,Net value,GETFund 2.5%,NHIL 2.5%,VAT 15%,Total tax,Clean total',
+      [invoiceId, audit.policy, audit.calculatedAt, audit.netAmount, audit.getfundAmount, audit.nhilAmount, audit.vatAmount, audit.totalTax, audit.inclusiveTotal].join(',')].join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a'); link.href = url; link.download = `MALO-tax-audit-${invoiceId}.csv`; link.click(); URL.revokeObjectURL(url);
+  };
+  return <details className="mt-6 rounded-xl border border-border bg-muted/30 p-4 text-xs print:hidden" data-testid="internal-tax-audit">
+    <summary className="cursor-pointer font-bold">Internal tax audit · owner only · excluded from customer print/PDF</summary>
+    <div className="mt-4 space-y-2">{rows.map(([label, value]) => <div key={label} className="flex justify-between gap-3"><span>{label}</span><span className="font-mono">GH₵{value.toFixed(4)}</span></div>)}</div>
+    <p className="mt-3 text-muted-foreground">{audit.policy} · {new Date(audit.calculatedAt).toLocaleString('en-GH')}<br />{audit.rounding}. Posting locks this record.</p>
+    <button type="button" onClick={download} className="mt-3 font-bold text-primary underline">Download tax audit CSV</button>
+  </details>;
+}
+
 function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoice: Invoice; currency: string; tenant?: TenantContext; settings?: TenantSettings; customer?: { phone: string; email: string } }) {
   const outstanding = invoice.outstandingAmount;
-  const businessName = settings?.tradingName ?? tenant?.tradingName ?? 'Business';
+  const businessName = BUSINESS_NAME;
   const statusLabel = outstanding <= 0 ? 'Paid' : invoice.status.replaceAll('_', ' ');
   const statusTone = invoice.status === 'draft'
     ? 'bg-[#fbf3e7] text-[#926524]'
@@ -100,7 +125,8 @@ function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoi
     <div className="h-2 bg-[#b93634]" />
     <header className="flex flex-col justify-between gap-6 border-b border-[#e9e4dc] px-7 pb-7 pt-8 sm:flex-row sm:px-10">
       <div className="min-w-0">
-        <img src={tenant?.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <img src={maloLogo} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <p className="mt-2 text-[10px] font-bold tracking-wide">{BUSINESS_NAME}</p>
         <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">
           {settings?.address && <p className="whitespace-pre-line">{settings.address}</p>}
           <p>{[settings?.phone, settings?.email].filter(Boolean).join(' · ')}</p>
@@ -155,8 +181,11 @@ function InvoicePrint({ invoice, currency, tenant, settings, customer }: { invoi
       <div className="space-y-2.5">
         <DocumentSummaryLine label="Subtotal" value={invoice.subtotal} currency={currency} subdued />
         <DocumentSummaryLine label="Discount" value={-invoice.discountAmount} currency={currency} subdued />
-        <DocumentSummaryLine label="Tax" value={invoice.taxAmount} currency={currency} subdued />
-        <div className="border-t border-[#e9e4dc] pt-2.5"><DocumentSummaryLine label="Invoice total" value={invoice.total} currency={currency} /></div>
+        {invoice.taxInclusive && <div className="space-y-1 text-[10px] text-[#817c74]" data-testid="invoice-tax-rates">
+          <p className="font-bold">Included tax rates</p>
+          <p>GETFund: 2.5%</p><p>NHIL: 2.5%</p><p>VAT: 15%</p>
+        </div>}
+        <div className="border-t border-[#e9e4dc] pt-2.5"><DocumentSummaryLine label={invoice.taxInclusive ? "Clean total (tax inclusive)" : "Invoice total"} value={invoice.total} currency={currency} /></div>
         <DocumentSummaryLine label="Payments received" value={invoice.amountPaid} currency={currency} subdued />
         <div className="mt-3 rounded-xl bg-[#293646] px-4 py-4 text-white">
           <div className="font-mono text-[8px] uppercase tracking-[.18em] text-white/60">Balance due</div>
@@ -538,11 +567,11 @@ function CreditNoteDocumentModal({ note, onClose }: { note: CreditNote; onClose:
 }
 
 function CreditNotePrint({ note, tenant, settings }: { note: CreditNote; tenant?: TenantContext; settings?: TenantSettings }) {
-  const businessName = settings?.tradingName ?? tenant?.tradingName ?? "Business";
+  const businessName = BUSINESS_NAME;
   return <article className="mx-auto max-w-[760px] overflow-hidden bg-white text-[#202c39]">
     <div className="h-2 bg-[#b93634]" />
     <header className="flex flex-col justify-between gap-6 border-b border-[#e9e4dc] px-7 pb-7 pt-8 sm:flex-row sm:px-10">
-      <div className="min-w-0"><img src={tenant?.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" /><div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">{settings?.address && <p className="whitespace-pre-line">{settings.address}</p>}<p>{[settings?.phone, settings?.email].filter(Boolean).join(" · ")}</p></div></div>
+      <div className="min-w-0"><img src={maloLogo} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" /><p className="mt-2 text-[10px] font-bold">{BUSINESS_NAME}</p><div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">{settings?.address && <p className="whitespace-pre-line">{settings.address}</p>}<p>{[settings?.phone, settings?.email].filter(Boolean).join(" · ")}</p></div></div>
       <div className="sm:text-right"><div className="font-mono text-[9px] font-medium uppercase tracking-[.24em] text-[#b93634]">Customer credit note</div><div className="mt-2 font-serif text-[29px] leading-none tracking-[-.04em]">{note.number}</div><div className={`mt-3 inline-flex rounded-full px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.12em] ${note.status === "posted" ? "bg-[#edf5ef] text-[#397254]" : "bg-[#f1eeee] text-[#746b6b]"}`}>{note.status}</div></div>
     </header>
     <section className="grid gap-3 px-7 py-6 sm:grid-cols-2 sm:px-10">
@@ -595,12 +624,13 @@ function PaymentReceiptDocument({ payment, customer, tenant, settings }: { payme
   const currency = 'GHS';
   const appliedAmount = Math.max(0, payment.amount - payment.unallocatedAmount);
   const method = payment.method.replaceAll('_', ' ');
-  const businessName = settings.tradingName || tenant.tradingName;
+  const businessName = BUSINESS_NAME;
   return <article className="mx-auto max-w-[760px] overflow-hidden bg-white text-[#202c39]">
     <div className="h-2 bg-[#b93634]" />
     <header className="flex flex-col justify-between gap-5 px-7 pb-6 pt-8 sm:flex-row sm:items-start sm:px-10">
       <div>
-        <img src={tenant.logoUrl || redbrickWordmark} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <img src={maloLogo} alt={`${businessName} logo`} className="h-14 w-[150px] object-contain object-left" />
+        <p className="mt-2 text-[10px] font-bold">{BUSINESS_NAME}</p>
         <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">
           {settings.address && <p className="whitespace-pre-line">{settings.address}</p>}
           <p>{[settings.phone, settings.email].filter(Boolean).join(' · ')}</p>
@@ -699,8 +729,8 @@ function StatementDocument({ statement, tenant, settings }: { statement: Custome
     : 'All dates';
   return <article className="mx-auto max-w-[900px] text-foreground">
     <header className="mb-5 flex flex-col justify-between gap-4 border-b-2 border-primary pb-4 sm:flex-row sm:items-start">
-      <div className="flex gap-3">{tenant.logoUrl ? <img src={tenant.logoUrl} alt={`${settings.tradingName} logo`} className="h-12 w-12 rounded-lg object-contain" /> : <div className="grid h-12 w-12 place-items-center rounded-lg bg-primary font-black text-primary-foreground">RB</div>}
-        <div><div className="text-base font-black">{settings.tradingName || tenant.tradingName}</div><div className="mt-1 whitespace-pre-line text-[10px] leading-4 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[10px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
+      <div className="flex gap-3"><img src={maloLogo} alt={`${BUSINESS_NAME} logo`} className="h-12 w-28 object-contain" />
+        <div><div className="text-base font-black">{BUSINESS_NAME}</div><div className="mt-1 whitespace-pre-line text-[10px] leading-4 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[10px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
       </div>
       <div className="sm:text-right"><div className="font-mono text-[9px] font-bold uppercase tracking-[.18em] text-primary">Customer account statement</div><h2 className="mt-1 text-lg font-extrabold">{statement.customerName}</h2><div className="mt-1 text-[10px] text-muted-foreground">{statement.customerCode} · {statement.phone} · {statement.email}</div><div className="mt-1 text-[10px] text-muted-foreground">{dateRange}</div></div>
     </header>

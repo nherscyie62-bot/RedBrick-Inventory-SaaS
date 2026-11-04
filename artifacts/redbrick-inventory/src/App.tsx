@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useRedBrickAuth } from '@/auth/AuthProvider';
+import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import { supabase, supabaseAuthConfigured } from '@/auth/supabase';
 import {
   Activity,
@@ -141,15 +142,12 @@ const formatDate = (value: string | undefined) =>
 
 function LogoMark({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5" data-testid="brand-redbrick">
-      <div className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-primary shadow-sm">
-        <div className="absolute -right-2 -top-2 h-6 w-6 rotate-45 bg-[#f6b24c] opacity-90" />
-        <div className="relative text-[15px] font-extrabold tracking-[-0.08em] text-primary-foreground">RB</div>
-      </div>
+    <div className="flex items-center gap-2.5" data-testid="brand-malo">
+      <img src={maloLogo} alt="MALO logo" className={compact ? "h-9 w-20 object-contain" : "h-10 w-24 object-contain"} />
       {!compact && (
         <div className="leading-none">
-          <div className="text-[15px] font-extrabold tracking-[-0.04em] text-sidebar-foreground">RedBrick</div>
-          <div className="mt-1 font-mono text-[8px] uppercase tracking-[0.18em] text-sidebar-foreground/45">Operations</div>
+          <div className="text-[11px] font-extrabold tracking-[-0.02em] text-sidebar-foreground">MALO</div>
+          <div className="mt-1 font-mono text-[7px] uppercase tracking-[0.12em] text-sidebar-foreground/65">Food Industries</div>
         </div>
       )}
     </div>
@@ -1518,8 +1516,7 @@ function InvoicesPage() {
   }), [invoices.data, search, statusFilter]);
   const draftSubtotal = useMemo(() => invoiceDraftTotal(form.lines), [form.lines]);
   const draftDiscount = Number(form.discountAmount) || 0;
-  const draftTax = Number(form.taxAmount) || 0;
-  const draftTotal = Math.max(0, Math.round((draftSubtotal - draftDiscount + draftTax) * 100) / 100);
+  const draftTotal = Math.max(0, Math.round((draftSubtotal - draftDiscount) * 100) / 100);
   const updateLine = (index: number, key: 'productId' | 'quantity' | 'unitPrice', value: string) => setForm((current) => ({ ...current, lines: current.lines.map((line, lineIndex) => lineIndex === index ? { ...line, [key]: value } : line) }));
   const closeInvoice = () => {
     setOpen(false);
@@ -1652,7 +1649,7 @@ function InvoicesPage() {
               <div key={index} className="grid grid-cols-[minmax(0,1fr)_74px_92px_28px] items-end gap-2" data-testid={`row-invoice-line-${index}`}>
                 <SelectField label={index === 0 ? 'Product' : ''} value={line.productId} onChange={(value) => { const selected = products.data?.find((product) => product.id === value); updateLine(index, 'productId', value); if (selected && value !== line.productId) updateLine(index, 'unitPrice', String(selected.sellingPrice)); }} options={products.data?.filter((product) => product.status === 'active' || product.id === line.productId).map((product) => ({ value: product.id, label: product.name })) ?? []} placeholder="Choose" required testId={`select-invoice-line-product-${index}`} />
                 <Field label={index === 0 ? 'Qty' : ''} type="number" min="0.01" step="0.01" required value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} data-testid={`input-invoice-line-quantity-${index}`} />
-                <Field label={index === 0 ? 'Price (GHS)' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} />
+                <Field label={index === 0 ? 'Price incl. tax (GHS)' : ''} type="number" min="0" step="0.01" required value={line.unitPrice} onChange={(event) => updateLine(index, 'unitPrice', event.target.value)} placeholder="0.00" data-testid={`input-invoice-line-price-${index}`} />
                 <button type="button" disabled={form.lines.length === 1} onClick={() => setForm({ ...form, lines: form.lines.filter((_, lineIndex) => lineIndex !== index) })} className="mb-0.5 grid h-9 w-7 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-30" aria-label="Remove invoice line" data-testid={`button-remove-invoice-line-${index}`}><X className="h-3.5 w-3.5" /></button>
               </div>
             ))}
@@ -1660,13 +1657,12 @@ function InvoicesPage() {
             <div className="grid gap-4 border-t border-border px-3 py-3 sm:grid-cols-[1fr_1fr]">
               <div>
                 <Field label="Invoice discount (GH₵)" type="number" min="0" step="0.01" value={form.discountAmount} onChange={(event) => setForm((current) => ({ ...current, discountAmount: event.target.value }))} placeholder="0.00" data-testid="input-invoice-discount" />
-                <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">A fixed discount is deducted from the subtotal. It does not record a payment or a product return.</p>
+                <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">Prices include GETFund 2.5%, NHIL 2.5%, and VAT 15%. Discount reduces the inclusive total; taxes are recalculated internally, never added again. Saving a legacy draft converts it to this policy.</p>
               </div>
               <div className="space-y-1.5 self-end text-[11px]">
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Subtotal</span><span className="font-mono">{formatMoneyExact(draftSubtotal, currency)}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Discount</span><span className="font-mono text-primary">−{formatMoneyExact(draftDiscount, currency)}</span></div>
-                {draftTax > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Tax</span><span className="font-mono">{formatMoneyExact(draftTax, currency)}</span></div>}
-                <div className="flex justify-between gap-3 border-t border-border pt-1.5 text-[12px] font-extrabold"><span>Invoice total</span><span className="font-mono">{formatMoneyExact(draftTotal, currency)}</span></div>
+                <div className="flex justify-between gap-3 border-t border-border pt-1.5 text-[12px] font-extrabold"><span>Clean total (tax inclusive)</span><span className="font-mono">{formatMoneyExact(draftTotal, currency)}</span></div>
               </div>
             </div>
         </div>
@@ -1691,7 +1687,7 @@ function SettingsPage() {
   const save = (event: FormEvent) => { event.preventDefault(); if (!current) return; update.mutate({ data: current as never }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setForm(null); } }); };
   return (
     <div className="rb-enter">
-      <PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across RedBrick." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />
+      <PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across MALO." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />
       {settings.isError ? <QueryError message="Tenant settings could not be loaded." /> : settings.isLoading ? (
         <div className="grid gap-5 lg:grid-cols-[1.2fr_.8fr]"><Skeleton className="h-[490px]" /><Skeleton className="h-[490px]" /></div>
       ) : current ? (
@@ -1764,7 +1760,7 @@ function LandingPage() {
 function HomeRedirect() {
   const { isLoading, user } = useRedBrickAuth();
   if (isLoading) {
-    return <div className="min-h-[100dvh] bg-background" aria-label="Loading RedBrick" />;
+    return <div className="min-h-[100dvh] bg-background" aria-label="Loading MALO" />;
   }
   return user ? <Redirect to="/workspace" /> : <LandingPage />;
 }
@@ -1856,16 +1852,16 @@ function LoginPage() {
         <div className="max-w-md">
           <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div>
           <h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">Keep the<br /><span className="text-primary">whole yard</span><br />in view.</h1>
-          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">RedBrick gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p>
+          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">MALO gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p>
         </div>
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>RB / 01</span><span>Built for the floor</span></div>
+        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>MALO / 01</span><span>Built for the floor</span></div>
       </div>
       <div className="flex flex-1 items-center justify-center p-5 sm:p-10">
         <div className="w-full max-w-[390px] rb-enter">
           <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
           <div className="mb-8">
             <div className="mb-3 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-primary">Welcome back</div>
-            <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to RedBrick</h2>
+            <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to MALO</h2>
             <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
           </div>
           <form onSubmit={submit} className="space-y-4">
@@ -1953,7 +1949,7 @@ function FinishAuthPage({ invitation }: { invitation: boolean }) {
       <section className="w-full max-w-md rounded-2xl border border-border bg-card p-7 shadow-sm">
         <LogoMark compact />
         <h1 className="mt-6 text-xl font-extrabold tracking-[-0.04em]">
-          {invitation ? 'Set your RedBrick password' : 'Choose a new password'}
+          {invitation ? 'Set your MALO password' : 'Choose a new password'}
         </h1>
         <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
           {invitation
@@ -1988,7 +1984,7 @@ function OnboardingPage() {
         <div className="max-w-sm md:pt-10">
           <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-primary">First, your operating home</div>
           <h1 className="mt-5 text-[44px] font-extrabold leading-[.98] tracking-[-0.075em] sm:text-[58px]">Make room<br />for <span className="text-primary">clarity.</span></h1>
-          <p className="mt-6 text-sm leading-6 text-muted-foreground">Set up the basics once. RedBrick will keep your day-to-day inventory work anchored to this tenant.</p>
+          <p className="mt-6 text-sm leading-6 text-muted-foreground">Set up the basics once. MALO will keep your day-to-day inventory work anchored to this tenant.</p>
           <div className="mt-10 space-y-4">
             <ProgressStep number="01" label="Business identity" active={step === 1} complete={step > 1} />
             <ProgressStep number="02" label="Operating defaults" active={step === 2} complete={false} />
@@ -2005,8 +2001,8 @@ function OnboardingPage() {
           <form onSubmit={submit} className="space-y-4">
             {step === 1 ? (
               <>
-                <Field label="Trading name" required value={form.tradingName} onChange={(event) => setForm({ ...form, tradingName: event.target.value })} placeholder="RedBrick Supply Co." data-testid="input-onboarding-trading-name" />
-                <Field label="Legal name" required value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} placeholder="RedBrick Supply Company LLC" data-testid="input-onboarding-legal-name" />
+                <Field label="Trading name" required value={form.tradingName} onChange={(event) => setForm({ ...form, tradingName: event.target.value })} placeholder={BUSINESS_NAME} data-testid="input-onboarding-trading-name" />
+                <Field label="Legal name" required value={form.legalName} onChange={(event) => setForm({ ...form, legalName: event.target.value })} placeholder={BUSINESS_NAME} data-testid="input-onboarding-legal-name" />
               </>
             ) : (
               <>
