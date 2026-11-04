@@ -11,7 +11,7 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { invoicesTable } from "./invoices";
-import { customersTable, profilesTable, tenantsTable } from "./redbrick";
+import { customersTable, profilesTable, tenantsTable } from "./malo";
 
 export const creditNotesTable = pgTable(
   "credit_notes",

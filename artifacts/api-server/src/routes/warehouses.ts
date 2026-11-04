@@ -11,7 +11,7 @@ import {
   UpdateWarehouseResponse,
 } from "@workspace/api-zod";
 import { auditLogsTable, db, tenantSettingsTable, warehousesTable } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
 
@@ -30,7 +30,7 @@ router.get("/warehouses", async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(warehousesTable)
-    .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(warehousesTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(warehousesTable.createdAt));
 
   res.json(ListWarehousesResponse.parse(rows.map(warehouseOutput)));
@@ -53,12 +53,12 @@ router.post("/warehouses", async (req, res): Promise<void> => {
     if (parsed.data.isDefault) {
       await tx.update(warehousesTable)
         .set({ isDefault: false, updatedAt: new Date() })
-        .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(warehousesTable.tenantId, MALO_TENANT_ID));
     }
     const [created] = await tx
       .insert(warehousesTable)
       .values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         code,
         name,
         location: parsed.data.location.trim(),
@@ -69,7 +69,7 @@ router.post("/warehouses", async (req, res): Promise<void> => {
     if (created.isDefault) {
       await tx.update(tenantSettingsTable)
         .set({ defaultWarehouseId: created.id, updatedAt: new Date() })
-        .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID));
     }
     return created;
   });
@@ -99,14 +99,14 @@ router.patch("/warehouses/:warehouseId", async (req, res): Promise<void> => {
   const updated = await db.transaction(async (tx) => {
     const [existing] = await tx.select().from(warehousesTable).where(and(
       eq(warehousesTable.id, params.data.warehouseId),
-      eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!existing) return null;
 
     if (parsed.data.isDefault) {
       await tx.update(warehousesTable)
         .set({ isDefault: false, updatedAt: new Date() })
-        .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(warehousesTable.tenantId, MALO_TENANT_ID));
     }
 
     const [warehouse] = await tx.update(warehousesTable).set({
@@ -119,22 +119,22 @@ router.patch("/warehouses/:warehouseId", async (req, res): Promise<void> => {
       updatedAt: new Date(),
     }).where(and(
       eq(warehousesTable.id, existing.id),
-      eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).returning();
     if (!warehouse) return null;
 
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1)
       .for("update");
     if (warehouse.isDefault) {
       await tx.update(tenantSettingsTable)
         .set({ defaultWarehouseId: warehouse.id, updatedAt: new Date() })
-        .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID));
     } else if (existing.isDefault || settings?.defaultWarehouseId === warehouse.id) {
       const [fallback] = await tx.select({ id: warehousesTable.id }).from(warehousesTable)
         .where(and(
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
           eq(warehousesTable.active, true),
           ne(warehousesTable.id, warehouse.id),
         ))
@@ -146,11 +146,11 @@ router.patch("/warehouses/:warehouseId", async (req, res): Promise<void> => {
       }
       await tx.update(tenantSettingsTable)
         .set({ defaultWarehouseId: fallback?.id ?? null, updatedAt: new Date() })
-        .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID));
     }
 
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "warehouse.updated",
       entityType: "warehouse",
@@ -184,13 +184,13 @@ router.delete("/warehouses/:warehouseId", async (req, res): Promise<void> => {
   const archived = await db.transaction(async (tx) => {
     const [existing] = await tx.select().from(warehousesTable).where(and(
       eq(warehousesTable.id, params.data.warehouseId),
-      eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!existing) return null;
     if (!existing.active) return existing;
 
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1)
       .for("update");
     const wasDefault = existing.isDefault || settings?.defaultWarehouseId === existing.id;
@@ -198,10 +198,10 @@ router.delete("/warehouses/:warehouseId", async (req, res): Promise<void> => {
     if (wasDefault) {
       await tx.update(warehousesTable)
         .set({ isDefault: false, updatedAt: new Date() })
-        .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(warehousesTable.tenantId, MALO_TENANT_ID));
       [fallback] = await tx.select({ id: warehousesTable.id }).from(warehousesTable)
         .where(and(
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
           eq(warehousesTable.active, true),
           ne(warehousesTable.id, existing.id),
         ))
@@ -215,7 +215,7 @@ router.delete("/warehouses/:warehouseId", async (req, res): Promise<void> => {
       updatedAt: new Date(),
     }).where(and(
       eq(warehousesTable.id, existing.id),
-      eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).returning();
     if (!warehouse) return null;
 
@@ -226,11 +226,11 @@ router.delete("/warehouses/:warehouseId", async (req, res): Promise<void> => {
       }
       await tx.update(tenantSettingsTable)
         .set({ defaultWarehouseId: fallback?.id ?? null, updatedAt: new Date() })
-        .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID));
+        .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID));
     }
 
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "warehouse.archived",
       entityType: "warehouse",

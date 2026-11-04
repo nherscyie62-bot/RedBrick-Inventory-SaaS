@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "postgresql-16"]
+modules = ["nodejs-24", "postgresql-16", "python-base-3.13"]
 
 [deployment]
 router = "application"
@@ -25,5 +25,5 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-REDBRICK_OWNER_EMAIL = "francbaides@gmail.com"
 NEXT_PUBLIC_SUPABASE_URL = "https://ivxlisntucyruvnlbipx.supabase.co"
+MALO_OWNER_EMAIL = "francbaides@gmail.com"

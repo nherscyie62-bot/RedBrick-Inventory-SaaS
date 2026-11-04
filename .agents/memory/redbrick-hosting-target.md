@@ -1,10 +1,10 @@
 ---
-name: RedBrick hosting target
-description: The user's current hosting constraint for the RedBrick Inventory app.
+name: MALO hosting target
+description: Railway application hosting and Postgres with Supabase Authentication.
 ---
 
-Do not deploy RedBrick Inventory to Vercel. The user said on 2026-11-03 that they are no longer deploying it there.
+Use Railway for application hosting and Railway's built-in PostgreSQL for business data. Keep Supabase for Authentication. Do not deploy to Vercel.
 
-**Why:** The user changed the hosting direction.
+**Why:** The user explicitly selected Railway Postgres and Supabase Auth on 2026-11-04, superseding the earlier Supabase database hosting plan.
 
-**How to apply:** Do not deploy to Vercel or assume another host. Ask before configuring a replacement provider.
+**How to apply:** Prepare separate frontend/API Railway services against a new empty business database. Do not copy development records or replace the existing development connection as part of preparation. Deployments still require user action.

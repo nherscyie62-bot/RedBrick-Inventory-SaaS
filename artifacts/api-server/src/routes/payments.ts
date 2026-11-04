@@ -8,7 +8,7 @@ import {
   activityItemsTable, auditLogsTable, customersTable, db, invoicesTable,
   paymentAllocationsTable, paymentsTable, tenantSettingsTable,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -21,7 +21,7 @@ async function paymentResponse(id: string) {
     notes: paymentsTable.notes, unallocatedAmount: paymentsTable.unallocatedAmount, createdAt: paymentsTable.createdAt,
   }).from(paymentsTable)
     .innerJoin(customersTable, eq(customersTable.id, paymentsTable.customerId))
-    .where(and(eq(paymentsTable.id, id), eq(paymentsTable.tenantId, REDBRICK_TENANT_ID))).limit(1);
+    .where(and(eq(paymentsTable.id, id), eq(paymentsTable.tenantId, MALO_TENANT_ID))).limit(1);
   if (!payment) return null;
   const allocations = await db.select({
     invoiceId: paymentAllocationsTable.invoiceId, invoiceNumber: invoicesTable.number,
@@ -37,7 +37,7 @@ router.get("/payments", async (req, res): Promise<void> => {
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const rows = await db.select({ id: paymentsTable.id }).from(paymentsTable)
     .where(and(
-      eq(paymentsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(paymentsTable.tenantId, MALO_TENANT_ID),
       parsed.data.customerId ? eq(paymentsTable.customerId, parsed.data.customerId) : undefined,
     )).orderBy(desc(paymentsTable.paymentDate), desc(paymentsTable.createdAt));
   const payments = await Promise.all(rows.map((row) => paymentResponse(row.id)));
@@ -73,10 +73,10 @@ router.post("/payments", async (req, res): Promise<void> => {
   const result = await db.transaction(async (tx) => {
     // This per-tenant document lock also serializes numbering and retry detection.
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID)).limit(1).for("update");
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID)).limit(1).for("update");
     if (!settings) return { error: "Tenant configuration is missing", status: 409 };
     const [existing] = await tx.select().from(paymentsTable)
-      .where(and(eq(paymentsTable.tenantId, REDBRICK_TENANT_ID), eq(paymentsTable.idempotencyKey, input.idempotencyKey))).limit(1);
+      .where(and(eq(paymentsTable.tenantId, MALO_TENANT_ID), eq(paymentsTable.idempotencyKey, input.idempotencyKey))).limit(1);
     if (existing) {
       return existing.requestFingerprint === fingerprint
         ? { id: existing.id }
@@ -87,7 +87,7 @@ router.post("/payments", async (req, res): Promise<void> => {
     // Lock invoices in stable order before the customer, matching invoice posting.
     for (const allocation of allocations) {
       const [invoice] = await tx.select().from(invoicesTable)
-        .where(and(eq(invoicesTable.id, allocation.invoiceId), eq(invoicesTable.tenantId, REDBRICK_TENANT_ID)))
+        .where(and(eq(invoicesTable.id, allocation.invoiceId), eq(invoicesTable.tenantId, MALO_TENANT_ID)))
         .limit(1).for("update");
       if (!invoice || invoice.customerId !== input.customerId) {
         return { error: "An allocated invoice does not belong to this customer", status: 400 };
@@ -101,15 +101,15 @@ router.post("/payments", async (req, res): Promise<void> => {
       invoices.set(invoice.id, invoice);
     }
     const [customer] = await tx.select().from(customersTable)
-      .where(and(eq(customersTable.id, input.customerId), eq(customersTable.tenantId, REDBRICK_TENANT_ID)))
+      .where(and(eq(customersTable.id, input.customerId), eq(customersTable.tenantId, MALO_TENANT_ID)))
       .limit(1).for("update");
     if (!customer) return { error: "Customer not found", status: 404 };
 
     const [count] = await tx.select({ value: sql<number>`count(*)::int` }).from(paymentsTable)
-      .where(eq(paymentsTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(paymentsTable.tenantId, MALO_TENANT_ID));
     const number = `PAY-${String(count.value + 1).padStart(5, "0")}`;
     const [payment] = await tx.insert(paymentsTable).values({
-      tenantId: REDBRICK_TENANT_ID, customerId: input.customerId, number,
+      tenantId: MALO_TENANT_ID, customerId: input.customerId, number,
       paymentDate: input.paymentDate, amount: unitsNumber(amount), method: input.method,
       reference: input.reference.trim(), notes: input.notes.trim(),
       unallocatedAmount: unitsNumber(amount - allocated), idempotencyKey: input.idempotencyKey,
@@ -125,19 +125,19 @@ router.post("/payments", async (req, res): Promise<void> => {
         amountPaid: sql`${invoicesTable.amountPaid} + ${unitsDecimal(allocation.amount)}`,
         status: paid === toUnits(invoice.total) ? "paid" : "partially_paid",
         updatedAt: new Date(),
-      }).where(and(eq(invoicesTable.id, invoice.id), eq(invoicesTable.tenantId, REDBRICK_TENANT_ID)));
+      }).where(and(eq(invoicesTable.id, invoice.id), eq(invoicesTable.tenantId, MALO_TENANT_ID)));
     }
     await tx.update(customersTable).set({
       outstandingBalance: sql`${customersTable.outstandingBalance} - ${unitsDecimal(amount)}`,
       updatedAt: new Date(),
-    }).where(and(eq(customersTable.id, customer.id), eq(customersTable.tenantId, REDBRICK_TENANT_ID)));
+    }).where(and(eq(customersTable.id, customer.id), eq(customersTable.tenantId, MALO_TENANT_ID)));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID, type: "payment", title: `${number} payment received`,
+      tenantId: MALO_TENANT_ID, type: "payment", title: `${number} payment received`,
       description: `${customer.name} · ${input.method.replaceAll("_", " ")}`,
       amount: unitsNumber(amount), actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID, actorId: res.locals.profileId as string | undefined,
+      tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string | undefined,
       action: "payment.recorded", entityType: "payment", entityId: payment.id,
       afterValue: { number, customerId: customer.id, amount: unitsDecimal(amount), allocations: input.allocations },
     });

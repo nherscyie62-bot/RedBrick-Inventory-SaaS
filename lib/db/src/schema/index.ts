@@ -17,7 +17,7 @@
 //   export type InsertPost = z.infer<typeof insertPostSchema>;
 //   export type Post = typeof postsTable.$inferSelect;
 
-export * from "./redbrick";
+export * from "./malo";
 export * from "./inventory";
 export * from "./invoices";
 export * from "./invoiceTax";

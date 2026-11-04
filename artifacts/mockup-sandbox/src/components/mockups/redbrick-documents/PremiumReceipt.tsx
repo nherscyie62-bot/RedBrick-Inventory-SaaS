@@ -39,8 +39,8 @@ export function PremiumReceipt() {
       <div className="h-2 bg-[#b93634]" />
       <header className="flex flex-col justify-between gap-5 px-7 pb-6 pt-8 sm:flex-row sm:items-start sm:px-10">
         <div>
-          <img src="/__mockup/images/redbrick-wordmark.png" alt="RedBrick Solutions" className="h-14 w-[150px] object-contain object-left" />
-          <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]"><p>14 Independence Avenue, Accra</p><p>+233 30 200 1188 <span className="px-1.5 text-[#c7bfb4]">·</span> hello@redbrick.example</p></div>
+          <img src="/__mockup/images/malo-logo.png" alt="MALO FOOD INDUSTRIES" className="h-14 w-[150px] object-contain object-left" />
+          <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]"><p>Accra, Ghana</p></div>
         </div>
         <div className="flex items-start gap-3 sm:text-right">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[#d8e5dc] bg-[#f2f7f3] text-[#3c745d]"><span className="text-base font-bold">✓</span></div>
@@ -101,7 +101,7 @@ export function PremiumReceipt() {
       </section>
 
       <footer className="flex flex-col justify-between gap-2 border-t border-[#e9e4dc] bg-[#faf9f7] px-7 py-4 text-[8px] leading-4 text-[#8b8982] sm:flex-row sm:px-10">
-        <span>Received with thanks by RedBrick Solutions.</span>
+        <span>Received with thanks by MALO FOOD INDUSTRIES.</span>
         <span className="font-mono uppercase tracking-[.1em]">Keep this receipt for your records</span>
       </footer>
     </article>

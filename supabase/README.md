@@ -12,7 +12,7 @@ Run these SQL files, in order, in the Supabase SQL Editor:
 2. `migrations/20261028150000_bootstrap_workspace.sql`
 
 This creates the app tables, enables row-level security on them, and creates
-only the RedBrick tenant and its settings. It intentionally does not copy
+only the workspace tenant and its settings; the subsequent MALO migration sets its current branding. It intentionally does not copy
 development customers, products, invoices, payments, inventory, or other
 business records. The owner profile and membership are created on the owner's
 first successful sign-in.

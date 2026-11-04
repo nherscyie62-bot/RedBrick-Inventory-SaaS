@@ -1,8 +1,8 @@
-# RedBrick Inventory, Sales & Receivables SaaS
+# MALO Inventory, Sales & Receivables
 
 ## Purpose
 
-RedBrick is one configurable product serving multiple independent companies. RedBrick Solutions is the first tenant, not a special code path. Every business record, file, report and mutation must be tenant-aware.
+MALO is the configured business on a tenant-aware inventory platform. Every business record, file, report and mutation must be tenant-aware.
 
 ## Current implementation
 
@@ -63,7 +63,7 @@ The target model is:
 - active tenant validated on the server;
 - platform administration isolated from tenant administration.
 
-The Phase 0 preview uses a seeded RedBrick tenant and profile so the product surface can be exercised before an auth provider is connected. This is not a substitute for production authentication.
+Production uses invite-only Supabase Auth with MALO business data in Railway Postgres. See `docs/railway-deployment.md`; development demo profiles and records must not be copied to production.
 
 When authentication is connected, database authorization must enforce the same model with tenant-scoped policies/RLS. Frontend visibility is never the security boundary.
 

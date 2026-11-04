@@ -33,12 +33,12 @@ const customer = {
   phone: '+233 24 555 0184',
   email: 'accounts@citymart.example',
 };
-const tenant = { logoUrl: '', tradingName: 'RedBrick Solutions' };
+const tenant = { logoUrl: '', tradingName: 'MALO FOOD INDUSTRIES' };
 const settings = {
-  tradingName: 'RedBrick Solutions',
+  tradingName: 'MALO FOOD INDUSTRIES',
   address: '14 Independence Avenue, Accra',
   phone: '+233 30 200 1188',
-  email: 'hello@redbrick.example',
+  email: '',
 };
 
 function MoneyRow({ label, value }: { label: string; value: number }) {
@@ -51,7 +51,7 @@ function PaymentReceiptDocument() {
   return <article className="mx-auto max-w-[760px] text-foreground">
     <header className="flex flex-col justify-between gap-6 border-b-2 border-primary pb-7 sm:flex-row sm:items-start">
       <div className="flex gap-4">
-        <img src={tenant.logoUrl || '/__mockup/images/redbrick-wordmark.png'} alt="RedBrick Solutions logo" className="h-14 w-[138px] shrink-0 object-contain object-left" />
+        <img src="/__mockup/images/malo-logo.png" alt="MALO FOOD INDUSTRIES logo" className="h-14 w-[138px] shrink-0 object-contain object-left" />
         <div><div className="text-xl font-black tracking-tight">{settings.tradingName || tenant.tradingName}</div><div className="mt-1 whitespace-pre-line text-[11px] leading-5 text-muted-foreground">{settings.address}</div><div className="mt-1 text-[11px] text-muted-foreground">{[settings.phone, settings.email].filter(Boolean).join(' · ')}</div></div>
       </div>
       <div className="sm:text-right"><div className="font-mono text-[10px] font-bold uppercase tracking-[.2em] text-primary">Payment receipt</div><div className="mt-1 text-2xl font-black tracking-tight">{payment.number}</div><div className="mt-2 text-[10px] text-muted-foreground">Received {dateLabel(payment.paymentDate)}</div></div>

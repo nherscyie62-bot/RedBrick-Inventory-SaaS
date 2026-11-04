@@ -1,4 +1,4 @@
-project_id = "redbrick-inventory"
+project_id = "malo-inventory"
 
 [db.migrations]
 enabled = true

@@ -39,10 +39,10 @@ export function PremiumInvoice() {
       <div className="h-2 bg-[#b93634]" />
       <header className="flex flex-col justify-between gap-6 border-b border-[#e9e4dc] px-7 pb-7 pt-8 sm:flex-row sm:px-10 sm:pb-8">
         <div className="min-w-0">
-          <img src="/__mockup/images/redbrick-wordmark.png" alt="RedBrick Solutions" className="h-14 w-[150px] object-contain object-left" />
+          <img src="/__mockup/images/malo-logo.png" alt="MALO FOOD INDUSTRIES" className="h-14 w-[150px] object-contain object-left" />
           <div className="mt-4 space-y-1 text-[10px] leading-4 text-[#77766f]">
             <p>14 Independence Avenue, Accra</p>
-            <p>+233 30 200 1188 <span className="px-1.5 text-[#c7bfb4]">·</span> hello@redbrick.example</p>
+            <p>Accra, Ghana</p>
           </div>
         </div>
         <div className="sm:text-right">
@@ -108,7 +108,7 @@ export function PremiumInvoice() {
       </section>
 
       <footer className="flex flex-col justify-between gap-2 border-t border-[#e9e4dc] bg-[#faf9f7] px-7 py-4 text-[8px] leading-4 text-[#8b8982] sm:flex-row sm:px-10">
-        <span>RedBrick Solutions <span className="px-1 text-[#c5beb4]">·</span> Accra, Ghana</span>
+        <span>MALO FOOD INDUSTRIES <span className="px-1 text-[#c5beb4]">·</span> Accra, Ghana</span>
         <span className="font-mono uppercase tracking-[.1em]">Invoice {invoice.number}</span>
       </footer>
     </article>

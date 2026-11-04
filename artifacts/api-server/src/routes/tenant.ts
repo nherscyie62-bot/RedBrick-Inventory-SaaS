@@ -17,21 +17,21 @@ import {
   warehousesTable,
 } from "@workspace/db";
 import {
-  REDBRICK_PROFILE_ID,
-  REDBRICK_CURRENCY,
-  REDBRICK_TENANT_ID,
+  MALO_PROFILE_ID,
+  MALO_CURRENCY,
+  MALO_TENANT_ID,
 } from "../lib/tenant";
 import { getSupabaseAdminClient } from "../lib/supabase";
 
 const router: IRouter = Router();
 
 router.get("/tenant/context", async (_req, res): Promise<void> => {
-  const profileId = res.locals.profileId ?? REDBRICK_PROFILE_ID;
+  const profileId = res.locals.profileId ?? MALO_PROFILE_ID;
   const [tenant, profile] = await Promise.all([
     db
       .select()
       .from(tenantsTable)
-      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+      .where(eq(tenantsTable.id, MALO_TENANT_ID))
       .limit(1),
     db
       .select()
@@ -51,7 +51,7 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
       legalName: tenant[0].legalName,
       tradingName: tenant[0].tradingName,
       shortCode: tenant[0].shortCode,
-      currency: REDBRICK_CURRENCY,
+      currency: MALO_CURRENCY,
       timezone: tenant[0].timezone,
       logoUrl: tenant[0].logoUrl,
       primaryColor: tenant[0].primaryColor,
@@ -104,7 +104,7 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
   }
 
   const email = parsed.data.email.trim().toLowerCase();
-  if (email === process.env.REDBRICK_OWNER_EMAIL?.trim().toLowerCase()) {
+  if (email === process.env.MALO_OWNER_EMAIL?.trim().toLowerCase()) {
     res.status(409).json({ error: "The workspace owner already has access" });
     return;
   }
@@ -159,8 +159,8 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
       app_metadata: {
         ...(data.user.app_metadata ?? {}),
-        redbrickTenantId: REDBRICK_TENANT_ID,
-        redbrickRole: "member",
+        maloTenantId: MALO_TENANT_ID,
+        maloRole: "member",
       },
     });
   if (metadataError) {
@@ -209,14 +209,14 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
         .from(tenantMembershipsTable)
         .where(
           and(
-            eq(tenantMembershipsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
             eq(tenantMembershipsTable.profileId, profileId),
           ),
         )
         .limit(1);
       if (!membership) {
         await tx.insert(tenantMembershipsTable).values({
-          tenantId: REDBRICK_TENANT_ID,
+          tenantId: MALO_TENANT_ID,
           profileId,
         });
       }
@@ -242,12 +242,12 @@ router.get("/tenant/settings", async (_req, res): Promise<void> => {
     db
       .select()
       .from(tenantsTable)
-      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+      .where(eq(tenantsTable.id, MALO_TENANT_ID))
       .limit(1),
     db
       .select()
       .from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1),
   ]);
 
@@ -265,7 +265,7 @@ router.get("/tenant/settings", async (_req, res): Promise<void> => {
       address: settings[0].address,
       phone: settings[0].phone,
       email: settings[0].email,
-      currency: REDBRICK_CURRENCY,
+      currency: MALO_CURRENCY,
       timezone: tenant[0].timezone,
       invoicePrefix: settings[0].invoicePrefix,
       defaultPaymentTerms: settings[0].defaultPaymentTerms,
@@ -301,7 +301,7 @@ router.patch("/tenant/settings", async (req, res): Promise<void> => {
         : {}),
       updatedAt: new Date(),
     })
-    .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
     .returning();
 
   if (!updatedSettings) {
@@ -317,7 +317,7 @@ router.patch("/tenant/settings", async (req, res): Promise<void> => {
       ...(secondaryColor !== undefined ? { secondaryColor } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+    .where(eq(tenantsTable.id, MALO_TENANT_ID))
     .returning();
 
   if (!updatedTenant) {
@@ -334,7 +334,7 @@ router.patch("/tenant/settings", async (req, res): Promise<void> => {
       address: updatedSettings.address,
       phone: updatedSettings.phone,
       email: updatedSettings.email,
-       currency: REDBRICK_CURRENCY,
+       currency: MALO_CURRENCY,
       timezone: updatedTenant.timezone,
       invoicePrefix: updatedSettings.invoicePrefix,
       defaultPaymentTerms: updatedSettings.defaultPaymentTerms,

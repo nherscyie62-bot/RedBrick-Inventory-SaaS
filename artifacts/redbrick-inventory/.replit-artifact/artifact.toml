@@ -12,10 +12,10 @@ paths = [ "/" ]
 localPort = 25428
 
 [services.development]
-run = "pnpm --filter @workspace/redbrick-inventory run dev"
+run = "pnpm --filter @workspace/malo-inventory run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/redbrick-inventory", "run", "build" ]
+build = [ "pnpm", "--filter", "@workspace/malo-inventory", "run", "build" ]
 serve = "static"
 publicDir = "artifacts/redbrick-inventory/dist/public"
 

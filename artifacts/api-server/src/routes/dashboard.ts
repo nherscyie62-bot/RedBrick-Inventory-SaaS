@@ -16,7 +16,7 @@ import {
   warehousesTable,
   db,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -35,17 +35,17 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
         outstanding: sql<number>`coalesce(sum(greatest(${customersTable.outstandingBalance}, 0)), 0)::numeric`,
       })
       .from(customersTable)
-      .where(eq(customersTable.tenantId, REDBRICK_TENANT_ID)),
+      .where(eq(customersTable.tenantId, MALO_TENANT_ID)),
     db
       .select({
         lowStock: sql<number>`count(*) filter (where ${productsTable.stockOnHand} <= ${productsTable.reorderLevel})::int`,
       })
       .from(productsTable)
-      .where(eq(productsTable.tenantId, REDBRICK_TENANT_ID)),
+      .where(eq(productsTable.tenantId, MALO_TENANT_ID)),
     db
       .select({ inventoryValue: sql<number>`coalesce(sum(${warehousesTable.stockValue}), 0)::numeric` })
       .from(warehousesTable)
-      .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID)),
+      .where(eq(warehousesTable.tenantId, MALO_TENANT_ID)),
     db
       .select({
         todaySales: sql<number>`coalesce(sum(${invoicesTable.total}) filter (where ${invoicesTable.issueDate} = ${today}), 0)::numeric`,
@@ -56,7 +56,7 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       .from(invoicesTable)
       .where(
         and(
-          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.tenantId, MALO_TENANT_ID),
           sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid', 'overdue')`,
         ),
       ),
@@ -69,8 +69,8 @@ router.get("/dashboard/summary", async (_req, res): Promise<void> => {
       .innerJoin(invoicesTable, eq(invoicesTable.id, paymentAllocationsTable.invoiceId))
       .where(
         and(
-          eq(paymentsTable.tenantId, REDBRICK_TENANT_ID),
-          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(paymentsTable.tenantId, MALO_TENANT_ID),
+          eq(invoicesTable.tenantId, MALO_TENANT_ID),
           eq(invoicesTable.status, "paid"),
           gte(paymentsTable.paymentDate, monthStartDate),
           lte(paymentsTable.paymentDate, today),
@@ -111,7 +111,7 @@ router.get("/dashboard/sales-trend", async (req, res): Promise<void> => {
     sales: sql<number>`coalesce(sum(${invoicesTable.total}), 0)::float8`,
     invoiceCount: sql<number>`count(*)::int`,
   }).from(invoicesTable).where(and(
-    eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+    eq(invoicesTable.tenantId, MALO_TENANT_ID),
     sql`${invoicesTable.status} in ('issued', 'partially_paid', 'paid', 'overdue')`,
     gte(invoicesTable.issueDate, fromDate),
     lte(invoicesTable.issueDate, toDate),
@@ -124,7 +124,7 @@ router.get("/dashboard/activity", async (_req, res): Promise<void> => {
   const activity = await db
     .select()
     .from(activityItemsTable)
-    .where(eq(activityItemsTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(activityItemsTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(activityItemsTable.occurredAt))
     .limit(12);
 

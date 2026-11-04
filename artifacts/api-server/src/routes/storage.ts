@@ -6,7 +6,7 @@ import {
   RequestUploadUrlBody, RequestUploadUrlResponse,
 } from "@workspace/api-zod";
 import { db, storageUploadsTable } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { ObjectNotFoundError, ObjectStorageService, ObjectStorageUnavailableError } from "../lib/objectStorage";
 
 const router: IRouter = Router();
@@ -27,7 +27,7 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response):
       contentType,
     });
     const [upload] = await db.insert(storageUploadsTable).values({
-      tenantId: REDBRICK_TENANT_ID, objectPath, fileName: name.slice(0, 255),
+      tenantId: MALO_TENANT_ID, objectPath, fileName: name.slice(0, 255),
       contentType, sizeBytes: size, status: "pending",
       uploadedByProfileId: res.locals.profileId as string,
     }).returning({ id: storageUploadsTable.id });
@@ -43,7 +43,7 @@ router.post("/storage/uploads/:uploadId/complete", async (req, res): Promise<voi
   if (!params.success) { res.status(400).json({ error: params.error.message }); return; }
   const [upload] = await db.select().from(storageUploadsTable).where(and(
     eq(storageUploadsTable.id, params.data.uploadId),
-    eq(storageUploadsTable.tenantId, REDBRICK_TENANT_ID),
+    eq(storageUploadsTable.tenantId, MALO_TENANT_ID),
     eq(storageUploadsTable.uploadedByProfileId, res.locals.profileId as string),
   )).limit(1);
   if (!upload) { res.status(404).json({ error: "Upload not found" }); return; }
@@ -90,7 +90,7 @@ router.get("/storage/objects/*objectPath", async (req, res): Promise<void> => {
   const objectPath = `/objects/${params.data.objectPath}`;
   const [upload] = await db.select().from(storageUploadsTable).where(and(
     eq(storageUploadsTable.objectPath, objectPath),
-    eq(storageUploadsTable.tenantId, REDBRICK_TENANT_ID),
+    eq(storageUploadsTable.tenantId, MALO_TENANT_ID),
     inArray(storageUploadsTable.status, ["ready", "used"]),
   )).limit(1);
   if (!upload) { res.status(404).json({ error: "Object not found" }); return; }

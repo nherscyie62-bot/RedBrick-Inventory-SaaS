@@ -26,7 +26,7 @@ import {
   warehousesTable,
   inventoryMovementsTable,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { inclusiveTax } from "../lib/inclusiveTax";
 import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
@@ -61,7 +61,7 @@ async function invoiceResponse(id: string) {
     .where(
       and(
         eq(invoicesTable.id, id),
-        eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+        eq(invoicesTable.tenantId, MALO_TENANT_ID),
       ),
     )
     .limit(1);
@@ -97,7 +97,7 @@ router.get("/invoices", async (_req, res): Promise<void> => {
   const rows = await db
     .select({ id: invoicesTable.id })
     .from(invoicesTable)
-    .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(invoicesTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(invoicesTable.createdAt));
   const invoices = await Promise.all(rows.map((row) => invoiceResponse(row.id)));
   res.json(ListInvoicesResponse.parse(invoices.filter(Boolean)));
@@ -120,7 +120,7 @@ router.get("/invoices/:invoiceId/tax-audit", async (req, res): Promise<void> => 
   if (!parsed.success) { res.status(400).json({ error: "Invalid invoice ID" }); return; }
   const [snapshot] = await db.select().from(invoiceTaxSnapshotsTable).where(and(
     eq(invoiceTaxSnapshotsTable.invoiceId, parsed.data.invoiceId),
-    eq(invoiceTaxSnapshotsTable.tenantId, REDBRICK_TENANT_ID),
+    eq(invoiceTaxSnapshotsTable.tenantId, MALO_TENANT_ID),
   )).limit(1);
   res.setHeader("Cache-Control", "private, no-store");
   if (!snapshot) { res.status(404).json({ error: "No inclusive-tax snapshot exists for this legacy invoice" }); return; }
@@ -163,7 +163,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(customersTable.id, input.customerId),
-          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+          eq(customersTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1),
@@ -173,7 +173,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(warehousesTable.id, input.warehouseId),
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1),
@@ -195,7 +195,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
         .where(
           and(
             eq(productsTable.id, line.productId),
-            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(productsTable.tenantId, MALO_TENANT_ID),
           ),
         )
         .limit(1),
@@ -234,7 +234,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(invoicesTable.id, parsedParams.data.invoiceId),
-          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -291,7 +291,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       })
       .where(eq(invoicesTable.id, invoice.id));
     await tx.insert(invoiceTaxSnapshotsTable).values({
-      invoiceId: invoice.id, tenantId: REDBRICK_TENANT_ID, breakdown: taxBreakdown,
+      invoiceId: invoice.id, tenantId: MALO_TENANT_ID, breakdown: taxBreakdown,
     }).onConflictDoUpdate({ target: invoiceTaxSnapshotsTable.invoiceId,
       set: { breakdown: taxBreakdown, calculatedAt: new Date() } });
     await tx.delete(invoiceLinesTable).where(eq(invoiceLinesTable.invoiceId, invoice.id));
@@ -306,7 +306,7 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
       })),
     );
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "invoice.draft.updated",
       entityType: "invoice",
@@ -385,7 +385,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       .where(
         and(
           eq(customersTable.id, input.customerId),
-          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+          eq(customersTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1),
@@ -395,7 +395,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       .where(
         and(
           eq(warehousesTable.id, input.warehouseId),
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1),
@@ -418,7 +418,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
         .where(
           and(
             eq(productsTable.id, line.productId),
-            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(productsTable.tenantId, MALO_TENANT_ID),
           ),
         )
         .limit(1),
@@ -455,14 +455,14 @@ router.post("/invoices", async (req, res): Promise<void> => {
 
   const [invoice] = await db.transaction(async (tx) => {
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID)).limit(1).for("update");
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID)).limit(1).for("update");
     const [count] = await tx.select({ count: sql<number>`count(*)::int` }).from(invoicesTable)
-      .where(eq(invoicesTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(invoicesTable.tenantId, MALO_TENANT_ID));
     const number = `${settings?.invoicePrefix ?? "MALO"}-${String(count.count + 1).padStart(5, "0")}`;
     const [created] = await tx
       .insert(invoicesTable)
       .values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         customerId: input.customerId,
         warehouseId: input.warehouseId,
         number,
@@ -477,7 +477,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       })
       .returning({ id: invoicesTable.id });
     await tx.insert(invoiceTaxSnapshotsTable).values({
-      invoiceId: created.id, tenantId: REDBRICK_TENANT_ID, breakdown: taxBreakdown,
+      invoiceId: created.id, tenantId: MALO_TENANT_ID, breakdown: taxBreakdown,
     });
 
     await tx.insert(invoiceLinesTable).values(
@@ -491,7 +491,7 @@ router.post("/invoices", async (req, res): Promise<void> => {
       })),
     );
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "invoice.draft.created",
       entityType: "invoice",
@@ -519,7 +519,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       .where(
         and(
           eq(invoicesTable.id, parsed.data.invoiceId),
-          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -536,7 +536,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
     const settings = await tx
       .select()
       .from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1);
     const [warehouse] = await tx
       .select({ name: warehousesTable.name, active: warehousesTable.active })
@@ -544,7 +544,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       .where(
         and(
           eq(warehousesTable.id, invoice.warehouseId),
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1);
@@ -570,7 +570,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         .where(
           and(
             eq(productsTable.id, productId),
-            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(productsTable.tenantId, MALO_TENANT_ID),
           ),
         )
         .limit(1)
@@ -580,7 +580,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         .from(inventoryBalancesTable)
         .where(
           and(
-            eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+            eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
             eq(inventoryBalancesTable.productId, productId),
             eq(inventoryBalancesTable.warehouseId, invoice.warehouseId),
           ),
@@ -618,7 +618,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         .where(
           and(
             eq(productsTable.id, productId),
-            eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+            eq(productsTable.tenantId, MALO_TENANT_ID),
           ),
         );
       const [balance] = await tx
@@ -626,7 +626,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
         .from(inventoryBalancesTable)
         .where(
           and(
-            eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+            eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
             eq(inventoryBalancesTable.productId, productId),
             eq(inventoryBalancesTable.warehouseId, invoice.warehouseId),
           ),
@@ -642,7 +642,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
           .where(eq(inventoryBalancesTable.id, balance.id));
       } else {
         await tx.insert(inventoryBalancesTable).values({
-          tenantId: REDBRICK_TENANT_ID,
+          tenantId: MALO_TENANT_ID,
           productId,
           warehouseId: invoice.warehouseId,
           quantity: unitsNumber(-requiredUnits),
@@ -660,7 +660,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
           .where(
             and(
               eq(warehousesTable.id, invoice.warehouseId),
-              eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+              eq(warehousesTable.tenantId, MALO_TENANT_ID),
             ),
           );
       }
@@ -669,7 +669,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
     for (const line of lines) {
       const stock = lockedProducts.get(line.productId);
       await tx.insert(inventoryMovementsTable).values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         productId: line.productId,
         warehouseId: invoice.warehouseId,
         movementType: "stock_out",
@@ -699,7 +699,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       })
       .where(eq(customersTable.id, invoice.customerId));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       type: "invoice",
       title: `${invoice.number} posted`,
       description: "Invoice posted and stock deducted",
@@ -707,7 +707,7 @@ router.post("/invoices/:invoiceId/post", async (req, res): Promise<void> => {
       actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "invoice.posted",
       entityType: "invoice",

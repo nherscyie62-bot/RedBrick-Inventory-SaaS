@@ -10,7 +10,7 @@ import {
   invoicesTable,
   paymentsTable,
 } from "@workspace/db";
-import { REDBRICK_CURRENCY, REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_CURRENCY, MALO_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -25,21 +25,21 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
   }
   const result = await db.transaction(async (tx) => {
     const [customer] = await tx.select().from(customersTable)
-      .where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, REDBRICK_TENANT_ID))).limit(1);
+      .where(and(eq(customersTable.id, customerId), eq(customersTable.tenantId, MALO_TENANT_ID))).limit(1);
     if (!customer) return null;
     const invoices = await tx.select().from(invoicesTable).where(and(
-      eq(invoicesTable.tenantId, REDBRICK_TENANT_ID), eq(invoicesTable.customerId, customerId),
+      eq(invoicesTable.tenantId, MALO_TENANT_ID), eq(invoicesTable.customerId, customerId),
       sql`${invoicesTable.status} not in ('draft', 'cancelled')`,
     ));
     const payments = await tx.select().from(paymentsTable).where(and(
-      eq(paymentsTable.tenantId, REDBRICK_TENANT_ID), eq(paymentsTable.customerId, customerId),
+      eq(paymentsTable.tenantId, MALO_TENANT_ID), eq(paymentsTable.customerId, customerId),
     ));
     const returns = await tx.select({
       id: customerReturnsTable.id, number: customerReturnsTable.number,
       returnDate: customerReturnsTable.returnDate, createdAt: customerReturnsTable.createdAt,
       reason: customerReturnsTable.reason, creditAmount: customerReturnsTable.creditAmount,
     }).from(customerReturnsTable).where(and(
-      eq(customerReturnsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(customerReturnsTable.tenantId, MALO_TENANT_ID),
       eq(customerReturnsTable.customerId, customerId), eq(customerReturnsTable.status, "posted"),
     ));
     const creditNotes = await tx.select({
@@ -54,7 +54,7 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
       reversedAt: creditNotesTable.reversedAt,
       reversalReason: creditNotesTable.reversalReason,
     }).from(creditNotesTable).where(and(
-      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.tenantId, MALO_TENANT_ID),
       eq(creditNotesTable.customerId, customerId),
     ));
     const creditNoteInvoiceRows = await tx.select({
@@ -66,7 +66,7 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
       .innerJoin(creditNotesTable, eq(creditNotesTable.id, creditNoteApplicationsTable.creditNoteId))
       .innerJoin(invoicesTable, eq(invoicesTable.id, creditNoteApplicationsTable.invoiceId))
       .where(and(
-        eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+        eq(creditNotesTable.tenantId, MALO_TENANT_ID),
         eq(creditNotesTable.customerId, customerId),
       ));
     const invoicesByCreditNote = new Map<string, Array<{
@@ -195,7 +195,7 @@ router.get("/customer-statements", async (req, res): Promise<void> => {
       });
     return {
       customerId, customerName: customer.name, customerCode: customer.code,
-      phone: customer.phone, email: customer.email, currency: REDBRICK_CURRENCY,
+      phone: customer.phone, email: customer.email, currency: MALO_CURRENCY,
       fromDate: fromDate ?? null, toDate: toDate ?? null, openingBalance: unitsNumber(opening),
       totalDebits: unitsNumber(debits), totalCredits: unitsNumber(credits),
       closingBalance: unitsNumber(running), currentBalance: unitsNumber(current), entries,

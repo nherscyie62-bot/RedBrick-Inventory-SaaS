@@ -7,7 +7,7 @@ import {
   tenantMembershipsTable,
 } from "@workspace/db";
 import {
-  REDBRICK_TENANT_ID,
+  MALO_TENANT_ID,
 } from "../lib/tenant";
 import { getSupabaseAuthClient } from "../lib/supabase";
 
@@ -58,7 +58,7 @@ async function ensureTenantMembership(
     .from(tenantMembershipsTable)
     .where(
       and(
-        eq(tenantMembershipsTable.tenantId, REDBRICK_TENANT_ID),
+        eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
         eq(tenantMembershipsTable.profileId, profileId),
       ),
     )
@@ -66,7 +66,7 @@ async function ensureTenantMembership(
 
   if (!membership) {
     await tx.insert(tenantMembershipsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       profileId,
     });
   }
@@ -216,13 +216,15 @@ export async function requireAuth(
   }
 
   const configuredOwnerEmail =
-    process.env.REDBRICK_OWNER_EMAIL?.trim().toLowerCase();
+    process.env.MALO_OWNER_EMAIL?.trim().toLowerCase();
   const configuredOwner = Boolean(
     configuredOwnerEmail && email === configuredOwnerEmail,
   );
+  // Read legacy invitations too, so existing Supabase users are not locked out.
+  // All invitations written from this release use the MALO metadata keys.
   const invitedMember =
-    user.app_metadata?.redbrickTenantId === REDBRICK_TENANT_ID &&
-    user.app_metadata?.redbrickRole === "member";
+    (user.app_metadata?.maloTenantId === MALO_TENANT_ID && user.app_metadata?.maloRole === "member") ||
+    (user.app_metadata?.redbrickTenantId === MALO_TENANT_ID && user.app_metadata?.redbrickRole === "member");
 
   const profile = await resolveProfile(
     user,
@@ -241,7 +243,7 @@ export async function requireAuth(
   const isWorkspaceOwner =
     configuredOwner || profile.role === "Tenant Owner";
   res.locals.profileId = profile.profileId;
-  res.locals.tenantId = REDBRICK_TENANT_ID;
+  res.locals.tenantId = MALO_TENANT_ID;
   res.locals.isWorkspaceOwner = isWorkspaceOwner;
   res.locals.identityName = profile.name;
   res.locals.identityEmail = profile.email;

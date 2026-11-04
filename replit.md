@@ -1,11 +1,11 @@
-# RedBrick Inventory SaaS
+# MALO FOOD INDUSTRIES
 
 Multi-tenant inventory, sales and receivables operations software for companies managing physical goods across warehouses.
 
 ## Run & Operate
 
 - `pnpm --filter @workspace/api-server run dev` — run the API server
-- `pnpm --filter @workspace/redbrick-inventory run dev` — run the web app
+- `pnpm --filter @workspace/malo-inventory run dev` — run the web app
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
@@ -27,14 +27,21 @@ Multi-tenant inventory, sales and receivables operations software for companies 
 - `architecture.md` — product architecture, tenancy/security model and transaction rules
 - `implementation-plan.md` — phased delivery plan and acceptance gates
 - `lib/api-spec/openapi.yaml` — source of truth for API contracts
-- `lib/db/src/schema/redbrick.ts` — Phase 0 database schema
+- `lib/db/src/schema/malo.ts` — core database schema
 - `artifacts/api-server/src/routes/` — API route modules
 - `artifacts/redbrick-inventory/src/` — web app shell and product screens
 - `artifacts/redbrick-inventory/src/index.css` — shared visual tokens
 
 ## Architecture decisions
 
-- The product is tenant-first: RedBrick is seed data for a tenant, not a special UI branch.
+- The product is tenant-first: MALO is the configured business, not a separate UI branch.
+
+## Railway deployment
+
+- Target: Railway Postgres for business data; Supabase Auth remains invite-only.
+- Frontend package: `@workspace/malo-inventory`; its historical Replit artifact directory/ID stay stable.
+- See `docs/railway-deployment.md` for exact commands, environment keys, migration safeguards, and outstanding production prerequisites.
+- Use the checksum-tracked migration runner on an empty Railway database, not `push-force`; never copy development records.
 - Critical API reads include `tenant_id` explicitly; posting operations will move into transactional domain functions as inventory is added.
 - The API contract is OpenAPI-first and generated hooks are consumed by the web app.
 - The first workspace slice uses the provided PostgreSQL database with Drizzle; provider-specific Supabase services stay behind explicit future integration boundaries.

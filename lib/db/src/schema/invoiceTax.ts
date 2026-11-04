@@ -1,6 +1,6 @@
 import { jsonb, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
 import { invoicesTable } from "./invoices";
-import { tenantsTable } from "./redbrick";
+import { tenantsTable } from "./malo";
 
 // Internal-only snapshot. Never included in customer invoice/statement payloads.
 export const invoiceTaxSnapshotsTable = pgTable("invoice_tax_snapshots", {

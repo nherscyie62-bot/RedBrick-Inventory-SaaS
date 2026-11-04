@@ -18,7 +18,7 @@ import {
   tenantSettingsTable,
   warehousesTable,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
 
@@ -48,7 +48,7 @@ async function movementResponse(id: string) {
     .where(
       and(
         eq(inventoryMovementsTable.id, id),
-        eq(inventoryMovementsTable.tenantId, REDBRICK_TENANT_ID),
+        eq(inventoryMovementsTable.tenantId, MALO_TENANT_ID),
       ),
     )
     .limit(1);
@@ -83,7 +83,7 @@ router.get("/inventory/summary", async (_req, res): Promise<void> => {
         status: productsTable.status,
       })
       .from(productsTable)
-      .where(eq(productsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(productsTable.tenantId, MALO_TENANT_ID))
       .orderBy(productsTable.name),
     db
       .select({
@@ -94,7 +94,7 @@ router.get("/inventory/summary", async (_req, res): Promise<void> => {
         active: warehousesTable.active,
       })
       .from(warehousesTable)
-      .where(eq(warehousesTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(warehousesTable.tenantId, MALO_TENANT_ID))
       .orderBy(warehousesTable.name),
   ]);
 
@@ -124,7 +124,7 @@ router.get("/inventory/balances", async (_req, res): Promise<void> => {
     .innerJoin(productsTable, eq(productsTable.id, inventoryBalancesTable.productId))
     .innerJoin(warehousesTable, eq(warehousesTable.id, inventoryBalancesTable.warehouseId))
     .where(and(
-      eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
       sql`${inventoryBalancesTable.quantity} > 0`,
     )).orderBy(productsTable.name, warehousesTable.name);
   res.json(ListInventoryBalancesResponse.parse(balances));
@@ -134,7 +134,7 @@ router.get("/inventory/movements", async (_req, res): Promise<void> => {
   const rows = await db
     .select({ id: inventoryMovementsTable.id })
     .from(inventoryMovementsTable)
-    .where(eq(inventoryMovementsTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(inventoryMovementsTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(inventoryMovementsTable.createdAt))
     .limit(50);
 
@@ -158,7 +158,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, input.productId),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -169,14 +169,14 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       .where(
         and(
           eq(warehousesTable.id, input.warehouseId),
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1);
     const [settings] = await tx
       .select()
       .from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1);
 
     if (!product || !warehouse) {
@@ -193,7 +193,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       .from(inventoryBalancesTable)
       .where(
         and(
-          eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
           eq(inventoryBalancesTable.productId, input.productId),
           eq(inventoryBalancesTable.warehouseId, input.warehouseId),
         ),
@@ -218,7 +218,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
     const [created] = await tx
       .insert(inventoryMovementsTable)
       .values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         productId: input.productId,
         warehouseId: input.warehouseId,
         movementType: input.movementType,
@@ -239,7 +239,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, input.productId),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       );
 
@@ -254,7 +254,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
         .where(eq(inventoryBalancesTable.id, balance.id));
     } else {
       await tx.insert(inventoryBalancesTable).values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         productId: input.productId,
         warehouseId: input.warehouseId,
         quantity: signedQuantity,
@@ -271,12 +271,12 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       .where(
         and(
           eq(warehousesTable.id, input.warehouseId),
-          eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(warehousesTable.tenantId, MALO_TENANT_ID),
         ),
       );
 
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       type: "stock",
       title: `${product.name} stock ${signedQuantity >= 0 ? "increased" : "reduced"}`,
       description: `${Math.abs(Number(input.quantity))} ${product.unit} · ${warehouse.name}`,
@@ -284,7 +284,7 @@ router.post("/inventory/movements", async (req, res): Promise<void> => {
       actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: actorProfileId,
       action: "inventory.movement.created",
       entityType: "inventory_movement",

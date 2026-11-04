@@ -22,7 +22,7 @@ import {
   profilesTable,
   tenantSettingsTable,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -49,7 +49,7 @@ async function creditNoteResponse(id: string) {
     .innerJoin(customersTable, eq(customersTable.id, creditNotesTable.customerId))
     .leftJoin(profilesTable, eq(profilesTable.id, creditNotesTable.actorProfileId))
     .leftJoin(reverserProfile, eq(reverserProfile.id, creditNotesTable.reversedByProfileId))
-    .where(and(eq(creditNotesTable.id, id), eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID)))
+    .where(and(eq(creditNotesTable.id, id), eq(creditNotesTable.tenantId, MALO_TENANT_ID)))
     .limit(1);
   if (!note) return null;
 
@@ -86,7 +86,7 @@ router.get("/credit-notes", async (req, res): Promise<void> => {
   }
   const rows = await db.select({ id: creditNotesTable.id }).from(creditNotesTable)
     .where(and(
-      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.tenantId, MALO_TENANT_ID),
       parsed.data.customerId ? eq(creditNotesTable.customerId, parsed.data.customerId) : undefined,
     ))
     .orderBy(desc(creditNotesTable.issueDate), desc(creditNotesTable.createdAt));
@@ -141,13 +141,13 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
 
   const result = await db.transaction(async (tx) => {
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID))
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID))
       .limit(1)
       .for("update");
     if (!settings) return { error: "Tenant configuration is missing", status: 409 as const };
 
     const [existing] = await tx.select().from(creditNotesTable).where(and(
-      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.tenantId, MALO_TENANT_ID),
       eq(creditNotesTable.idempotencyKey, input.idempotencyKey),
     )).limit(1);
     if (existing) {
@@ -161,7 +161,7 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
       for (const allocation of allocations) {
         const [invoice] = await tx.select().from(invoicesTable).where(and(
           eq(invoicesTable.id, allocation.invoiceId),
-          eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+          eq(invoicesTable.tenantId, MALO_TENANT_ID),
         )).limit(1).for("update");
         if (!invoice || invoice.customerId !== input.customerId) {
           return { error: "An allocated invoice does not belong to this customer", status: 404 as const };
@@ -177,7 +177,7 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
       }
     } else {
       const openInvoices = await tx.select().from(invoicesTable).where(and(
-        eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+        eq(invoicesTable.tenantId, MALO_TENANT_ID),
         eq(invoicesTable.customerId, input.customerId),
         sql`${invoicesTable.status} not in ('draft', 'cancelled')`,
       )).orderBy(invoicesTable.id).for("update");
@@ -186,7 +186,7 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
 
     const [customer] = await tx.select().from(customersTable).where(and(
       eq(customersTable.id, input.customerId),
-      eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+      eq(customersTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!customer) return { error: "Customer not found", status: 404 as const };
 
@@ -202,10 +202,10 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
     }
 
     const [count] = await tx.select({ value: sql<number>`count(*)::int` }).from(creditNotesTable)
-      .where(eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(creditNotesTable.tenantId, MALO_TENANT_ID));
     const number = `CN-${String(count.value + 1).padStart(5, "0")}`;
     const [created] = await tx.insert(creditNotesTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       customerId: customer.id,
       number,
       issueDate,
@@ -239,7 +239,7 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
       updatedAt: new Date(),
     }).where(eq(customersTable.id, customer.id));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       type: "credit_note",
       title: `${number} posted`,
       description: input.applicationType === "account"
@@ -249,7 +249,7 @@ router.post("/credit-notes", async (req, res): Promise<void> => {
       actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "credit_note.posted",
       entityType: "credit_note",
@@ -295,7 +295,7 @@ router.post("/credit-notes/:creditNoteId/reverse", async (req, res): Promise<voi
   const result = await db.transaction(async (tx) => {
     const [note] = await tx.select().from(creditNotesTable).where(and(
       eq(creditNotesTable.id, params.data.creditNoteId),
-      eq(creditNotesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(creditNotesTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!note) return { error: "Credit note not found", status: 404 as const };
     if (note.status === "reversed") return { error: "This credit note has already been reversed", status: 409 as const };
@@ -307,7 +307,7 @@ router.post("/credit-notes/:creditNoteId/reverse", async (req, res): Promise<voi
     for (const allocation of allocations) {
       const [invoice] = await tx.select().from(invoicesTable).where(and(
         eq(invoicesTable.id, allocation.invoiceId),
-        eq(invoicesTable.tenantId, REDBRICK_TENANT_ID),
+        eq(invoicesTable.tenantId, MALO_TENANT_ID),
       )).limit(1).for("update");
       if (!invoice || toUnits(invoice.creditedAmount) < toUnits(allocation.amount)) {
         return { error: "The invoice credit history changed; refresh and review before reversing", status: 409 as const };
@@ -317,7 +317,7 @@ router.post("/credit-notes/:creditNoteId/reverse", async (req, res): Promise<voi
 
     const [customer] = await tx.select().from(customersTable).where(and(
       eq(customersTable.id, note.customerId),
-      eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+      eq(customersTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!customer) return { error: "Customer not found", status: 404 as const };
 
@@ -342,7 +342,7 @@ router.post("/credit-notes/:creditNoteId/reverse", async (req, res): Promise<voi
       updatedAt: new Date(),
     }).where(eq(creditNotesTable.id, note.id));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       type: "credit_note.reversal",
       title: `${note.number} reversed`,
       description: `${customer.name} · ${reason}`,
@@ -350,7 +350,7 @@ router.post("/credit-notes/:creditNoteId/reverse", async (req, res): Promise<voi
       actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "credit_note.reversed",
       entityType: "credit_note",

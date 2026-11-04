@@ -1,6 +1,6 @@
 ---
 name: Production database setup
-description: Clean production data policy and Supabase connectivity constraint
+description: Empty Railway business database policy; Supabase remains the Auth provider
 ---
 
 Production must start with an empty database, not a copy of Replit development records. Create only essential workspace configuration needed to operate the app.
@@ -9,14 +9,8 @@ Production must start with an empty database, not a copy of Replit development r
 
 **How to apply:** Do not transfer development customers, products, invoices, payments, stock, or other business records without new permission.
 
-Use a Supabase pooler URI for setup from this environment rather than the direct database endpoint.
+The production business database is Railway Postgres, not Supabase Postgres. Supabase is retained for Authentication only.
 
-**Why:** The direct endpoint resolved only to IPv6, while repeated PostgreSQL connections failed with ENOTFOUND even though an independent DNS lookup succeeded. No Supabase schema writes were performed.
+**Why:** The user explicitly changed this hosting decision on 2026-11-04.
 
-**How to apply:** Request an updated URI through the secure secrets flow; never print credentials or a connection string. Confirm connectivity and inspect existing tables before creating schema.
-
-Prefer connecting the existing Supabase project to the existing Vercel project through Supabase's Vercel integration for runtime environment-variable sync. GitHub linking is for repository/branch deployment workflows, not for granting Replit access to database credentials.
-
-**Why:** The Vercel integration can sync database variables into linked Vercel projects, while credentials remain outside the Replit agent's view.
-
-**How to apply:** After linking, inspect variable names only and map the API's server-side connection setting to `POSTGRES_URL` or `POSTGRES_PRISMA_URL`; do not use the direct IPv6 URI.
+**How to apply:** Use only `DATABASE_URL` for application data and migrations. Run migrations against a new empty Railway database. Do not copy profiles or customer/stock/payment records from development; first owner login provisions owner access using the existing Supabase identity.

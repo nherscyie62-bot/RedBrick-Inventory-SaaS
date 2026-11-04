@@ -92,10 +92,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useRedBrickAuth() {
+export function useMaloAuth() {
   const value = useContext(AuthContext);
   if (!value) {
-    throw new Error("useRedBrickAuth must be used inside AuthProvider");
+    throw new Error("useMaloAuth must be used inside AuthProvider");
   }
   return value;
 }

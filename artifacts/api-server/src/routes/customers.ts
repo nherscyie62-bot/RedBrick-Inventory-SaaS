@@ -9,7 +9,7 @@ import {
   UpdateCustomerResponse,
 } from "@workspace/api-zod";
 import { auditLogsTable, customersTable, db, tenantsTable } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
 
@@ -17,7 +17,7 @@ router.get("/customers", async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(customersTable)
-    .where(eq(customersTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(customersTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(customersTable.createdAt));
 
   res.json(
@@ -57,7 +57,7 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(customersTable.id, parsedParams.data.customerId),
-          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+          eq(customersTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -77,14 +77,14 @@ router.patch("/customers/:customerId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(customersTable.id, existing.id),
-          eq(customersTable.tenantId, REDBRICK_TENANT_ID),
+          eq(customersTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .returning();
     if (!customer) return null;
 
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "customer.updated",
       entityType: "customer",
@@ -142,7 +142,7 @@ router.post("/customers", async (req, res): Promise<void> => {
     const [tenant] = await tx
       .select({ id: tenantsTable.id })
       .from(tenantsTable)
-      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+      .where(eq(tenantsTable.id, MALO_TENANT_ID))
       .limit(1)
       .for("update");
 
@@ -153,7 +153,7 @@ router.post("/customers", async (req, res): Promise<void> => {
         value: sql<string>`coalesce(max(substring(${customersTable.code} from '^CUS-([0-9]+)$')::numeric), 0)::text`,
       })
       .from(customersTable)
-      .where(eq(customersTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(customersTable.tenantId, MALO_TENANT_ID));
 
     const nextNumber = BigInt(lastCode.value) + 1n;
     const code = `CUS-${nextNumber.toString().padStart(4, "0")}`;
@@ -161,7 +161,7 @@ router.post("/customers", async (req, res): Promise<void> => {
     const [created] = await tx
       .insert(customersTable)
       .values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         code,
         name: parsed.data.name,
         category: parsed.data.category,

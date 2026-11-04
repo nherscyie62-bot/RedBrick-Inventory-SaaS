@@ -1,8 +1,8 @@
-# RedBrick Delivery Plan
+# MALO Delivery Plan
 
 ## Product direction
 
-Build RedBrick Solutions as a real tenant of a reusable platform. Never introduce customer-specific branches, hardcoded invoice prefixes, colors or business rules when configuration can express the behavior.
+Build MALO FOOD INDUSTRIES as a tenant-aware inventory and billing platform. Prefer configuration for invoice prefixes, colors and business rules.
 
 ## Phase 0 — Foundation
 
@@ -15,7 +15,7 @@ Create a secure runnable shell and the tenant-aware foundation used by every lat
 - React/Vite application shell and responsive operations console.
 - OpenAPI contract and generated React Query/Zod clients.
 - PostgreSQL/Drizzle tenant, settings, profile, membership, customer, product, warehouse, activity, audit and idempotency tables.
-- Seeded RedBrick tenant with live dashboard, master data and settings.
+- Configured MALO tenant with live dashboard, master data and settings.
 - Tenant-scoped API routes for context, settings, dashboard, customers, products and warehouses.
 - Loading, error, empty and mutation feedback states in the web app.
 - Architecture and phased delivery documentation.

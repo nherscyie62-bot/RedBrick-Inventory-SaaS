@@ -174,7 +174,7 @@ export default function ReportsPage() {
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
-    try { localStorage.setItem("redbrick-theme", isDark ? "dark" : "light"); } catch { /* storage may be unavailable */ }
+    try { localStorage.setItem("malo-theme", isDark ? "dark" : "light"); } catch { /* storage may be unavailable */ }
   }, [isDark]);
   useEffect(() => {
     const observer = new MutationObserver(() => setIsDark(document.documentElement.classList.contains("dark")));
@@ -266,12 +266,12 @@ export default function ReportsPage() {
   const reportSubtitle = view === "overview" ? "A clear read on sales, stock and money owed." : `${reportTitle} across ${formatDate(range.fromDate, true)} – ${formatDate(range.toDate, true)}.`;
   const trendChart = <Panel title="Posted sales trend" eyebrow="Sales · GHS" action={<CsvButton rows={trendRows} columns={trendColumns} filename={file("posted-sales-trend")} range={rangeParams} dark={isDark} />}>
     {trendRows.length ? <div className="rb-chart rb-trend-chart"><ResponsiveContainer width="100%" height={286} debounce={0}><AreaChart data={trendRows} margin={{ left: 4, right: 14, top: 12, bottom: 0 }}>
-      <defs><linearGradient id="redbrickSalesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART_COLORS.red} stopOpacity={0.3} /><stop offset="100%" stopColor={CHART_COLORS.red} stopOpacity={0.015} /></linearGradient></defs>
+      <defs><linearGradient id="maloSalesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={CHART_COLORS.red} stopOpacity={0.3} /><stop offset="100%" stopColor={CHART_COLORS.red} stopOpacity={0.015} /></linearGradient></defs>
       <CartesianGrid strokeDasharray="3 5" stroke={isDark ? "rgba(255,255,255,.09)" : "#e8e1d8"} vertical={false} />
       <XAxis dataKey="date" tickFormatter={(value) => formatDate(value)} tick={{ fontSize: 11, fill: isDark ? "#a9b4b8" : "#777b7b" }} stroke={isDark ? "#53636a" : "#d8d0c6"} tickLine={false} axisLine={false} minTickGap={22} />
       <YAxis tickFormatter={(value) => Number(value).toLocaleString("en-GH", { notation: "compact" })} tick={{ fontSize: 11, fill: isDark ? "#a9b4b8" : "#777b7b" }} stroke="transparent" tickLine={false} axisLine={false} width={47} />
       <Tooltip isAnimationActive={false} cursor={{ fill: "rgba(70,70,70,.05)", stroke: "none" }} labelFormatter={(value) => formatDate(String(value), true)} formatter={(value: number) => [formatMoney(value, data?.currency), "Posted sales"]} contentStyle={{ borderRadius: 10, border: "1px solid #ded7cc", boxShadow: "0 10px 26px rgba(30,40,40,.12)", fontSize: 13 }} />
-      <Area type="monotone" dataKey="sales" name="Posted sales" fill="url(#redbrickSalesFill)" stroke={CHART_COLORS.red} strokeWidth={2.5} activeDot={{ r: 4, fill: CHART_COLORS.red, stroke: isDark ? "#1c292d" : "#fff", strokeWidth: 2 }} isAnimationActive={false} />
+      <Area type="monotone" dataKey="sales" name="Posted sales" fill="url(#maloSalesFill)" stroke={CHART_COLORS.red} strokeWidth={2.5} activeDot={{ r: 4, fill: CHART_COLORS.red, stroke: isDark ? "#1c292d" : "#fff", strokeWidth: 2 }} isAnimationActive={false} />
     </AreaChart></ResponsiveContainer></div> : <EmptyState title="No posted sales in this period" detail="Posted invoice values will appear here. Returns are shown separately as credits." />}
   </Panel>;
   const trendPanel = <div className="space-y-4">{trendChart}{adjustmentPanel}<Panel title="Sales dimensions" eyebrow="Compare posted invoice values">
@@ -331,7 +331,7 @@ export default function ReportsPage() {
   return <main className={`rb-reports min-h-[100dvh] ${isDark ? "rb-dark" : ""}`}>
     <div className="rb-report-shell">
       <header className="rb-report-header">
-        <div className="rb-heading"><div className="rb-kicker"><span className="rb-live-dot" /> REDBRICK / OPERATIONS</div><h1>Reports<span className="rb-title-period">.</span></h1><p>{reportSubtitle}</p>
+        <div className="rb-heading"><div className="rb-kicker"><span className="rb-live-dot" /> MALO / OPERATIONS</div><h1>Reports<span className="rb-title-period">.</span></h1><p>{reportSubtitle}</p>
           <div className="rb-source-line"><span>DATA SOURCE</span><b>App DB</b><i />{lastRefreshed ? <span>Last refreshed {lastRefreshed}</span> : <span>Not refreshed yet</span>}</div>
         </div>
         <div className="rb-header-actions print:hidden">

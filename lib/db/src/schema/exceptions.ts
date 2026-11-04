@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, date, index, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
-import { customersTable, profilesTable, productsTable, tenantsTable, warehousesTable } from "./redbrick";
+import { customersTable, profilesTable, productsTable, tenantsTable, warehousesTable } from "./malo";
 import { invoiceLinesTable, invoicesTable } from "./invoices";
 import { storageUploadsTable } from "./storageUploads";
 

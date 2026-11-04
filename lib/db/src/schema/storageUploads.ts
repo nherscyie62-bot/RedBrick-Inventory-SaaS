@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, timestamp, uuid, bigint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
-import { tenantsTable, profilesTable } from "./redbrick";
+import { tenantsTable, profilesTable } from "./malo";
 
 export const storageUploadsTable = pgTable("storage_uploads", {
   id: uuid("id").primaryKey().defaultRandom(),

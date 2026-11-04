@@ -11,7 +11,7 @@ import {
   UpdateProductResponse,
 } from "@workspace/api-zod";
 import { auditLogsTable, db, productsTable, tenantsTable } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
 
@@ -19,7 +19,7 @@ router.get("/products", async (_req, res): Promise<void> => {
   const rows = await db
     .select()
     .from(productsTable)
-    .where(eq(productsTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(productsTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(productsTable.createdAt));
 
   res.json(
@@ -64,7 +64,7 @@ router.patch("/products/:productId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, parsedParams.data.productId),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -85,14 +85,14 @@ router.patch("/products/:productId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, existing.id),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .returning();
     if (!product) return null;
 
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "product.updated",
       entityType: "product",
@@ -153,7 +153,7 @@ router.delete("/products/:productId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, parsedParams.data.productId),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .limit(1)
@@ -167,14 +167,14 @@ router.delete("/products/:productId", async (req, res): Promise<void> => {
       .where(
         and(
           eq(productsTable.id, existing.id),
-          eq(productsTable.tenantId, REDBRICK_TENANT_ID),
+          eq(productsTable.tenantId, MALO_TENANT_ID),
         ),
       )
       .returning();
     if (!product) return null;
 
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID,
+      tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
       action: "product.archived",
       entityType: "product",
@@ -218,7 +218,7 @@ router.post("/products", async (req, res): Promise<void> => {
     const [tenant] = await tx
       .select({ id: tenantsTable.id })
       .from(tenantsTable)
-      .where(eq(tenantsTable.id, REDBRICK_TENANT_ID))
+      .where(eq(tenantsTable.id, MALO_TENANT_ID))
       .limit(1)
       .for("update");
 
@@ -229,7 +229,7 @@ router.post("/products", async (req, res): Promise<void> => {
         value: sql<string>`coalesce(max(substring(${productsTable.sku} from '^SKU-([0-9]+)$')::numeric), 0)::text`,
       })
       .from(productsTable)
-      .where(eq(productsTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(productsTable.tenantId, MALO_TENANT_ID));
 
     const nextNumber = BigInt(lastSku.value) + 1n;
     const sku = `SKU-${nextNumber.toString().padStart(4, "0")}`;
@@ -237,7 +237,7 @@ router.post("/products", async (req, res): Promise<void> => {
     const [created] = await tx
       .insert(productsTable)
       .values({
-        tenantId: REDBRICK_TENANT_ID,
+        tenantId: MALO_TENANT_ID,
         sku,
         name: parsed.data.name,
         category: parsed.data.category,

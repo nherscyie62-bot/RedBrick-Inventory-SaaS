@@ -14,7 +14,7 @@ import {
   storageUploadsTable, tenantSettingsTable, warehousesTable, writeoffAttachmentsTable,
   writeoffLinesTable, writeoffsTable,
 } from "@workspace/db";
-import { REDBRICK_TENANT_ID } from "../lib/tenant";
+import { MALO_TENANT_ID } from "../lib/tenant";
 import { lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
 
 const router: IRouter = Router();
@@ -38,7 +38,7 @@ async function writeoffResponse(id: string) {
     .leftJoin(approverProfile, eq(approverProfile.id, writeoffsTable.approvedByProfileId))
     .leftJoin(rejectorProfile, eq(rejectorProfile.id, writeoffsTable.rejectedByProfileId))
     .leftJoin(reverserProfile, eq(reverserProfile.id, writeoffsTable.reversedByProfileId))
-    .where(and(eq(writeoffsTable.id, id), eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID))).limit(1);
+    .where(and(eq(writeoffsTable.id, id), eq(writeoffsTable.tenantId, MALO_TENANT_ID))).limit(1);
   if (!entry) return null;
   const lines = await db.select({
     id: writeoffLinesTable.id, productId: writeoffLinesTable.productId,
@@ -72,7 +72,7 @@ router.get("/writeoffs/defective-stock", async (_req, res): Promise<void> => {
     .innerJoin(productsTable, eq(productsTable.id, defectiveInventoryBalancesTable.productId))
     .innerJoin(warehousesTable, eq(warehousesTable.id, defectiveInventoryBalancesTable.warehouseId))
     .where(and(
-      eq(defectiveInventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(defectiveInventoryBalancesTable.tenantId, MALO_TENANT_ID),
       sql`${defectiveInventoryBalancesTable.quantity} > 0`,
     )).orderBy(productsTable.name, warehousesTable.name);
   res.json(ListDefectiveStockResponse.parse(rows));
@@ -80,7 +80,7 @@ router.get("/writeoffs/defective-stock", async (_req, res): Promise<void> => {
 
 router.get("/writeoffs", async (_req, res): Promise<void> => {
   const rows = await db.select({ id: writeoffsTable.id }).from(writeoffsTable)
-    .where(eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID))
+    .where(eq(writeoffsTable.tenantId, MALO_TENANT_ID))
     .orderBy(desc(writeoffsTable.createdAt));
   const items = await Promise.all(rows.map((row) => writeoffResponse(row.id)));
   res.json(ListWriteoffsResponse.parse(items.filter(Boolean)));
@@ -116,22 +116,22 @@ router.post("/writeoffs", async (req, res): Promise<void> => {
   })).digest("hex");
   const result = await db.transaction(async (tx) => {
     const [settings] = await tx.select().from(tenantSettingsTable)
-      .where(eq(tenantSettingsTable.tenantId, REDBRICK_TENANT_ID)).limit(1).for("update");
+      .where(eq(tenantSettingsTable.tenantId, MALO_TENANT_ID)).limit(1).for("update");
     if (!settings) return { error: "Tenant configuration is missing", status: 409 };
     const [existing] = await tx.select().from(writeoffsTable).where(and(
-      eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID), eq(writeoffsTable.idempotencyKey, input.idempotencyKey),
+      eq(writeoffsTable.tenantId, MALO_TENANT_ID), eq(writeoffsTable.idempotencyKey, input.idempotencyKey),
     )).limit(1);
     if (existing) return existing.requestFingerprint === fingerprint
       ? { id: existing.id }
       : { error: "This idempotency key was already used for another request", status: 409 };
     const [warehouse] = await tx.select().from(warehousesTable).where(and(
-      eq(warehousesTable.id, input.warehouseId), eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.id, input.warehouseId), eq(warehousesTable.tenantId, MALO_TENANT_ID),
       eq(warehousesTable.active, true),
     )).limit(1);
     if (!warehouse) return { error: "Choose an active warehouse", status: 400 };
     const uploadIds = [...input.uploadIds].sort();
     const uploads = await tx.select().from(storageUploadsTable).where(and(
-      eq(storageUploadsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(storageUploadsTable.tenantId, MALO_TENANT_ID),
       eq(storageUploadsTable.uploadedByProfileId, res.locals.profileId as string),
       eq(storageUploadsTable.status, "ready"),
       inArray(storageUploadsTable.id, uploadIds),
@@ -141,17 +141,17 @@ router.post("/writeoffs", async (req, res): Promise<void> => {
     }
     const productIds = [...new Set(lines.map((line) => line.productId))].sort();
     const products = await tx.select().from(productsTable).where(and(
-      eq(productsTable.tenantId, REDBRICK_TENANT_ID), inArray(productsTable.id, productIds),
+      eq(productsTable.tenantId, MALO_TENANT_ID), inArray(productsTable.id, productIds),
     )).orderBy(productsTable.id).for("update");
     if (products.length !== productIds.length) return { error: "A selected product no longer exists", status: 409 };
     for (const line of lines) {
       const [balance] = line.inventoryCondition === "sellable"
         ? await tx.select().from(inventoryBalancesTable).where(and(
-          eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID), eq(inventoryBalancesTable.productId, line.productId),
+          eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID), eq(inventoryBalancesTable.productId, line.productId),
           eq(inventoryBalancesTable.warehouseId, input.warehouseId),
         )).limit(1).for("update")
         : await tx.select().from(defectiveInventoryBalancesTable).where(and(
-          eq(defectiveInventoryBalancesTable.tenantId, REDBRICK_TENANT_ID), eq(defectiveInventoryBalancesTable.productId, line.productId),
+          eq(defectiveInventoryBalancesTable.tenantId, MALO_TENANT_ID), eq(defectiveInventoryBalancesTable.productId, line.productId),
           eq(defectiveInventoryBalancesTable.warehouseId, input.warehouseId),
         )).limit(1).for("update");
       if (line.quantity > toUnits(balance?.quantity ?? 0)) {
@@ -159,9 +159,9 @@ router.post("/writeoffs", async (req, res): Promise<void> => {
       }
     }
     const [count] = await tx.select({ value: sql<number>`count(*)::int` }).from(writeoffsTable)
-      .where(eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID));
+      .where(eq(writeoffsTable.tenantId, MALO_TENANT_ID));
     const [created] = await tx.insert(writeoffsTable).values({
-      tenantId: REDBRICK_TENANT_ID, number: `WOF-${String(count.value + 1).padStart(5, "0")}`,
+      tenantId: MALO_TENANT_ID, number: `WOF-${String(count.value + 1).padStart(5, "0")}`,
       warehouseId: input.warehouseId, reason: input.reason, notes: input.notes.trim(),
       idempotencyKey: input.idempotencyKey, requestFingerprint: fingerprint,
       requestedByProfileId: res.locals.profileId as string,
@@ -175,7 +175,7 @@ router.post("/writeoffs", async (req, res): Promise<void> => {
       await tx.update(storageUploadsTable).set({ status: "used" }).where(eq(storageUploadsTable.id, upload.id));
     }
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID, actorId: res.locals.profileId as string,
+      tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string,
       action: "writeoff.requested", entityType: "writeoff", entityId: created.id,
       afterValue: { number: `WOF-${String(count.value + 1).padStart(5, "0")}`, reason: input.reason, lines },
     });
@@ -190,7 +190,7 @@ router.post("/writeoffs/:writeoffId/approve", async (req, res): Promise<void> =>
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
   const result = await db.transaction(async (tx) => {
     const [writeoff] = await tx.select().from(writeoffsTable).where(and(
-      eq(writeoffsTable.id, parsed.data.writeoffId), eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(writeoffsTable.id, parsed.data.writeoffId), eq(writeoffsTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!writeoff) return { error: "Write-off not found", status: 404 };
     if (writeoff.status === "posted") return { id: writeoff.id };
@@ -199,15 +199,15 @@ router.post("/writeoffs/:writeoffId/approve", async (req, res): Promise<void> =>
       .orderBy(writeoffLinesTable.productId, writeoffLinesTable.inventoryCondition).for("update");
     const productIds = [...new Set(lines.map((line) => line.productId))].sort();
     const products = await tx.select().from(productsTable).where(and(
-      eq(productsTable.tenantId, REDBRICK_TENANT_ID), inArray(productsTable.id, productIds),
+      eq(productsTable.tenantId, MALO_TENANT_ID), inArray(productsTable.id, productIds),
     )).orderBy(productsTable.id).for("update");
     if (products.length !== productIds.length) return { error: "A selected product no longer exists", status: 409 };
     const sellable = await tx.select().from(inventoryBalancesTable).where(and(
-      eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
       eq(inventoryBalancesTable.warehouseId, writeoff.warehouseId), inArray(inventoryBalancesTable.productId, productIds),
     )).orderBy(inventoryBalancesTable.productId).for("update");
     const defective = await tx.select().from(defectiveInventoryBalancesTable).where(and(
-      eq(defectiveInventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(defectiveInventoryBalancesTable.tenantId, MALO_TENANT_ID),
       eq(defectiveInventoryBalancesTable.warehouseId, writeoff.warehouseId), inArray(defectiveInventoryBalancesTable.productId, productIds),
     )).orderBy(defectiveInventoryBalancesTable.productId).for("update");
     const sellableByProduct = new Map(sellable.map((balance) => [balance.productId, balance]));
@@ -219,7 +219,7 @@ router.post("/writeoffs/:writeoffId/approve", async (req, res): Promise<void> =>
       }
     }
     const [warehouse] = await tx.select().from(warehousesTable).where(and(
-      eq(warehousesTable.id, writeoff.warehouseId), eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.id, writeoff.warehouseId), eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!warehouse) return { error: "The selected warehouse no longer exists", status: 409 };
     const productById = new Map(products.map((product) => [product.id, product]));
@@ -249,7 +249,7 @@ router.post("/writeoffs/:writeoffId/approve", async (req, res): Promise<void> =>
       }
       await tx.update(writeoffLinesTable).set({ unitCost: unitsNumber(cost) }).where(eq(writeoffLinesTable.id, line.id));
       await tx.insert(inventoryMovementsTable).values({
-        tenantId: REDBRICK_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
+        tenantId: MALO_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
         movementType: line.inventoryCondition === "sellable" ? "stock_out" : "defective_out",
         quantity: unitsNumber(quantity), unitCost: unitsNumber(cost), reference: writeoff.number,
         reason: `Write-off approved: ${writeoff.reason}`, actorProfileId: res.locals.profileId as string,
@@ -263,11 +263,11 @@ router.post("/writeoffs/:writeoffId/approve", async (req, res): Promise<void> =>
       approvedByProfileId: res.locals.profileId as string, approvedAt: new Date(), updatedAt: new Date(),
     }).where(eq(writeoffsTable.id, writeoff.id));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID, type: "writeoff", title: `${writeoff.number} approved`,
+      tenantId: MALO_TENANT_ID, type: "writeoff", title: `${writeoff.number} approved`,
       description: `${warehouse.name} · ${writeoff.reason}`, amount: unitsNumber(totalCost), actor: actorName,
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID, actorId: res.locals.profileId as string,
+      tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string,
       action: "writeoff.approved", entityType: "writeoff", entityId: writeoff.id,
       beforeValue: { status: "pending_approval" },
       afterValue: { status: "posted", totalCost: unitsDecimal(totalCost), lines: lines.map((line, index) => ({
@@ -289,7 +289,7 @@ router.post("/writeoffs/:writeoffId/reject", async (req, res): Promise<void> => 
   }
   const result = await db.transaction(async (tx) => {
     const [writeoff] = await tx.select().from(writeoffsTable).where(and(
-      eq(writeoffsTable.id, params.data.writeoffId), eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(writeoffsTable.id, params.data.writeoffId), eq(writeoffsTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!writeoff) return { error: "Write-off not found", status: 404 };
     if (writeoff.status === "rejected") return { id: writeoff.id };
@@ -301,14 +301,14 @@ router.post("/writeoffs/:writeoffId/reject", async (req, res): Promise<void> => 
       rejectedByProfileId: res.locals.profileId as string, rejectedAt: now, updatedAt: now,
     }).where(eq(writeoffsTable.id, writeoff.id));
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID, actorId: res.locals.profileId as string,
+      tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string,
       action: "writeoff.rejected", entityType: "writeoff", entityId: writeoff.id,
       beforeValue: { status: "pending_approval" }, afterValue: { status: "rejected", reason },
     });
     const actor = (await tx.select({ name: profilesTable.name }).from(profilesTable)
       .where(eq(profilesTable.id, res.locals.profileId as string)).limit(1))[0]?.name ?? "Workspace member";
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID, type: "writeoff", title: `${writeoff.number} rejected`,
+      tenantId: MALO_TENANT_ID, type: "writeoff", title: `${writeoff.number} rejected`,
       description: reason, actor,
     });
     return { id: writeoff.id };
@@ -325,7 +325,7 @@ router.post("/writeoffs/:writeoffId/reverse", async (req, res): Promise<void> =>
   }
   const result = await db.transaction(async (tx) => {
     const [writeoff] = await tx.select().from(writeoffsTable).where(and(
-      eq(writeoffsTable.id, params.data.writeoffId), eq(writeoffsTable.tenantId, REDBRICK_TENANT_ID),
+      eq(writeoffsTable.id, params.data.writeoffId), eq(writeoffsTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!writeoff) return { error: "Write-off not found", status: 404 };
     if (writeoff.status === "reversed") return { id: writeoff.id };
@@ -334,21 +334,21 @@ router.post("/writeoffs/:writeoffId/reverse", async (req, res): Promise<void> =>
       .orderBy(writeoffLinesTable.productId, writeoffLinesTable.inventoryCondition).for("update");
     const productIds = [...new Set(lines.map((line) => line.productId))].sort();
     const products = await tx.select().from(productsTable).where(and(
-      eq(productsTable.tenantId, REDBRICK_TENANT_ID), inArray(productsTable.id, productIds),
+      eq(productsTable.tenantId, MALO_TENANT_ID), inArray(productsTable.id, productIds),
     )).orderBy(productsTable.id).for("update");
     if (products.length !== productIds.length) return { error: "A product no longer exists", status: 409 };
     const sellable = await tx.select().from(inventoryBalancesTable).where(and(
-      eq(inventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(inventoryBalancesTable.tenantId, MALO_TENANT_ID),
       eq(inventoryBalancesTable.warehouseId, writeoff.warehouseId), inArray(inventoryBalancesTable.productId, productIds),
     )).orderBy(inventoryBalancesTable.productId).for("update");
     const defective = await tx.select().from(defectiveInventoryBalancesTable).where(and(
-      eq(defectiveInventoryBalancesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(defectiveInventoryBalancesTable.tenantId, MALO_TENANT_ID),
       eq(defectiveInventoryBalancesTable.warehouseId, writeoff.warehouseId), inArray(defectiveInventoryBalancesTable.productId, productIds),
     )).orderBy(defectiveInventoryBalancesTable.productId).for("update");
     const sellableByProduct = new Map(sellable.map((balance) => [balance.productId, balance]));
     const defectiveByProduct = new Map(defective.map((balance) => [balance.productId, balance]));
     const [warehouse] = await tx.select().from(warehousesTable).where(and(
-      eq(warehousesTable.id, writeoff.warehouseId), eq(warehousesTable.tenantId, REDBRICK_TENANT_ID),
+      eq(warehousesTable.id, writeoff.warehouseId), eq(warehousesTable.tenantId, MALO_TENANT_ID),
     )).limit(1).for("update");
     if (!warehouse) return { error: "The write-off warehouse no longer exists", status: 409 };
     let totalCost = 0n;
@@ -372,7 +372,7 @@ router.post("/writeoffs/:writeoffId/reverse", async (req, res): Promise<void> =>
           }).where(eq(inventoryBalancesTable.id, balance.id));
         } else {
           await tx.insert(inventoryBalancesTable).values({
-            tenantId: REDBRICK_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
+            tenantId: MALO_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
             quantity: unitsNumber(quantity), averageCost: unitsNumber(unitCost),
           });
         }
@@ -390,13 +390,13 @@ router.post("/writeoffs/:writeoffId/reverse", async (req, res): Promise<void> =>
           }).where(eq(defectiveInventoryBalancesTable.id, balance.id));
         } else {
           await tx.insert(defectiveInventoryBalancesTable).values({
-            tenantId: REDBRICK_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
+            tenantId: MALO_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
             quantity: unitsNumber(quantity), averageCost: unitsNumber(unitCost),
           });
         }
       }
       await tx.insert(inventoryMovementsTable).values({
-        tenantId: REDBRICK_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
+        tenantId: MALO_TENANT_ID, productId: line.productId, warehouseId: writeoff.warehouseId,
         movementType: line.inventoryCondition === "sellable" ? "stock_in" : "defective_in",
         quantity: unitsNumber(quantity), unitCost: unitsNumber(unitCost),
         reference: `${writeoff.number}-REV`, reason: `Write-off reversal: ${body.data.reason.trim()}`,
@@ -418,11 +418,11 @@ router.post("/writeoffs/:writeoffId/reverse", async (req, res): Promise<void> =>
       reversedByProfileId: res.locals.profileId as string, reversedAt: now, updatedAt: now,
     }).where(eq(writeoffsTable.id, writeoff.id));
     await tx.insert(activityItemsTable).values({
-      tenantId: REDBRICK_TENANT_ID, type: "writeoff.reversal", title: `${writeoff.number} reversed`,
+      tenantId: MALO_TENANT_ID, type: "writeoff.reversal", title: `${writeoff.number} reversed`,
       description: reason, amount: unitsNumber(totalCost), actor: "Workspace member",
     });
     await tx.insert(auditLogsTable).values({
-      tenantId: REDBRICK_TENANT_ID, actorId: res.locals.profileId as string,
+      tenantId: MALO_TENANT_ID, actorId: res.locals.profileId as string,
       action: "writeoff.reversed", entityType: "writeoff", entityId: writeoff.id,
       beforeValue: { status: "posted" }, afterValue: { status: "reversed", reason },
     });

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { AuthProvider, useRedBrickAuth } from '@/auth/AuthProvider';
+import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import { supabase, supabaseAuthConfigured } from '@/auth/supabase';
 import {
@@ -263,7 +263,7 @@ function Modal({
 
 function AppShell({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
-  const { signOut } = useRedBrickAuth();
+  const { signOut } = useMaloAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
@@ -415,7 +415,7 @@ function DashboardPage() {
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
   const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
-  const { user: authUser } = useRedBrickAuth();
+  const { user: authUser } = useMaloAuth();
   const queryClient = useQueryClient();
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const [datePreset, setDatePreset] = useState<DashboardDatePreset>('today');
@@ -1758,7 +1758,7 @@ function LandingPage() {
 }
 
 function HomeRedirect() {
-  const { isLoading, user } = useRedBrickAuth();
+  const { isLoading, user } = useMaloAuth();
   if (isLoading) {
     return <div className="min-h-[100dvh] bg-background" aria-label="Loading MALO" />;
   }
@@ -1766,7 +1766,7 @@ function HomeRedirect() {
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { isLoading, user } = useRedBrickAuth();
+  const { isLoading, user } = useMaloAuth();
   if (isLoading) {
     return <div className="min-h-[100dvh] bg-background" aria-label="Checking session" />;
   }
@@ -1883,7 +1883,7 @@ function LoginPage() {
 
 function FinishAuthPage({ invitation }: { invitation: boolean }) {
   const [, setLocation] = useLocation();
-  const { user, isLoading } = useRedBrickAuth();
+  const { user, isLoading } = useMaloAuth();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pending, setPending] = useState(false);
@@ -1973,7 +1973,7 @@ function OnboardingPage() {
   const [, setLocation] = useLocation();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ tradingName: '', legalName: '', timezone: 'America/New_York' });
-  const submit = (event: FormEvent) => { event.preventDefault(); if (step < 2) setStep(2); else { localStorage.setItem('redbrick-onboarding-complete', 'true'); setLocation('/'); } };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (step < 2) setStep(2); else { localStorage.setItem('malo-onboarding-complete', 'true'); setLocation('/'); } };
   return (
     <div className="rb-noise min-h-[100dvh] bg-[#e9e3d8]">
       <header className="flex items-center justify-between px-5 py-5 sm:px-10">

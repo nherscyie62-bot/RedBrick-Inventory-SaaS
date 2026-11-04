@@ -16,7 +16,7 @@ import {
   profilesTable,
   tenantsTable,
   warehousesTable,
-} from "./redbrick";
+} from "./malo";
 
 export const invoicesTable = pgTable(
   "invoices",
