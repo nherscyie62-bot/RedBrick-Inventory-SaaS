@@ -1833,17 +1833,7 @@ function ProtectedShell({ children }: { children: ReactNode }) {
 
 function LoginPage() {
   return (
-    <div className="rb-noise flex min-h-[100dvh] bg-[#e9e3d8]">
-      <div className="hidden w-[43%] flex-col justify-between bg-sidebar p-10 text-sidebar-foreground lg:flex">
-        <LogoMark />
-        <div className="max-w-md">
-          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#f6b24c]">Operations, made visible</div>
-          <h1 className="mt-5 text-[clamp(40px,5vw,72px)] font-extrabold leading-[.94] tracking-[-0.075em]">Keep the<br /><span className="text-primary">whole yard</span><br />in view.</h1>
-          <p className="mt-7 max-w-sm text-sm leading-6 text-sidebar-foreground/55">MALO gives growing operations teams one clear place for stock, sales, and the cash still on the table.</p>
-        </div>
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-sidebar-foreground/35"><span>MALO / 01</span><span>Built for the floor</span></div>
-      </div>
-      <div className="flex min-w-0 flex-1 items-center justify-center p-5 sm:p-10">
+      <div className="rb-noise flex min-h-[100dvh] items-center justify-center bg-[#e9e3d8] px-5 py-10 sm:px-10">
         <div className="w-full min-w-0 max-w-[440px] rb-enter">
           <div className="mb-10 lg:hidden"><LogoMark compact={false} /></div>
           <div className="mb-8">
@@ -1867,7 +1857,6 @@ function LoginPage() {
           <p className="text-center text-[11px] leading-5 text-muted-foreground">Accounts are invitation-only. Ask the workspace owner to invite you.</p>
         </div>
       </div>
-    </div>
   );
 }
 
