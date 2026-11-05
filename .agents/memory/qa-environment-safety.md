@@ -1,6 +1,6 @@
 ---
 name: QA environment safety
-description: Browser-session stability and avoiding duplicate financial mutations during testing
+description: Reliable QA checks, session stability, schema drift, and misleading environment failures
 ---
 
 Finish runtime/package configuration edits before starting browser financial journeys. If the browser reloads during a mutation, verify the transaction by its unique reference before attempting it again.
@@ -20,3 +20,9 @@ Verify live database constraints when code and database behavior disagree.
 **Why:** an older development check constraint rejected a legitimate write-off reversal even though the declared schema already allowed it.
 
 **How to apply:** inspect the target database's constraint definitions before changing workflow rules. Align development narrowly and ship a forward migration for external installations; never edit an applied migration or rewrite business history to make a test pass.
+
+Do not treat a workspace resolver's failure as proof that a new production hostname is misconfigured.
+
+**Why:** public DNS and Railway reported matching records and a valid certificate while the workspace resolver still could not resolve the hostname.
+
+**How to apply:** compare public DNS and hosting-provider verification before altering records. If necessary, probe the current public address with the original hostname and TLS verification intact. Never hardcode that address in application configuration.
