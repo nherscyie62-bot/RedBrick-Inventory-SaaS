@@ -26,3 +26,9 @@ A hosting migration does not migrate the external Clerk production instance's do
 **Why:** production publishable keys identify the Clerk frontend API hostname. A valid key can still target an unavailable authentication hostname from the previous hosting setup; changing Railway URLs does not change it. Clerk generates a new publishable key when its production domain changes.
 
 **How to apply:** verify the actual authentication hostname and the external instance's domain/DNS setup before declaring production sign-in ready. Keep the same instance to preserve identities unless the user chooses otherwise; obtain approval before changing domains or switching instances.
+
+Railway production should use the external Clerk production instance; development keys were only a temporary testing arrangement.
+
+**Why:** the user requested production sign-in after connecting their custom domain.
+
+**How to apply:** use matching live-instance keys on the Railway frontend and API without replacing the separate workspace preview's authentication configuration. Confirm production account access before declaring the switch complete.
