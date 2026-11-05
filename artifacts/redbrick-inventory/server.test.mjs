@@ -23,7 +23,26 @@ test("production server provides assets, SPA fallback, health, and real 404s", a
     assert.ok(ready, "Server became ready");
     const home = await fetch(base);
     assert.equal(home.status, 200);
-    assert.match(await home.text(), /MALO FOOD INDUSTRIES/);
+    const html = await home.text();
+    assert.match(html, /MALO FOOD INDUSTRIES/);
+    assert.match(html, /Preparing your workspace/);
+    assert.match(html, /role="status"/);
+    assert.match(html, /prefers-reduced-motion/);
+    assert.equal(home.headers.get("cache-control"), "no-cache");
+    const asset = html.match(/src="([^"]*\/assets\/[^"]+\.js)"/)?.[1];
+    assert.ok(asset, "Built HTML points to the application bundle");
+    const raw = await fetch(`${base}${asset}`, { headers: { "Accept-Encoding": "identity" } });
+    assert.equal(raw.status, 200);
+    assert.equal(raw.headers.get("content-encoding"), null);
+    const originalBytes = (await raw.arrayBuffer()).byteLength;
+    for (const encoding of ["br", "gzip"]) {
+      const compressed = await fetch(`${base}${asset}`, { headers: { "Accept-Encoding": encoding } });
+      assert.equal(compressed.status, 200);
+      assert.equal(compressed.headers.get("content-encoding"), encoding);
+      assert.match(compressed.headers.get("cache-control"), /max-age=31536000, immutable/);
+      assert.ok(Number(compressed.headers.get("content-length")) < originalBytes);
+      assert.equal((await compressed.arrayBuffer()).byteLength, originalBytes);
+    }
     const route = await fetch(`${base}/invoices`, { headers: { Accept: "text/html" } });
     assert.equal(route.status, 200);
     assert.match(await route.text(), /<div id="root">/);

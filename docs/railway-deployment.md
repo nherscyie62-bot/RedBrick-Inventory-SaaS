@@ -21,6 +21,15 @@ Install from the repository root using `pnpm install --frozen-lockfile`. Node 24
 
 The frontend uses a Node HTTP server with `sirv`, not `vite preview`. It binds `0.0.0.0:$PORT`, serves `dist/public`, and supports SPA navigation without masking missing assets or `/api` requests.
 
+The frontend build generates Brotli and gzip versions of JavaScript/CSS assets.
+Use the documented `start` command so the production server can negotiate these
+files and cache fingerprinted assets immutably, while HTML remains revalidated.
+The branded startup screen is included in the initial HTML and continues during
+sign-in/session and workspace loading; it never adds a forced waiting period.
+Startup-delivery changes require a fresh frontend build/deployment, not an API
+restart. Browser/device sign-in timing still needs to be measured separately
+from server response time.
+
 Configure the commands in Railway's service settings. No deprecated Railway config-as-code files are added. Official guidance: https://docs.railway.com/reference/config-as-code and https://docs.railway.com/deployments/pre-deploy-command.
 
 ## Environment variable manifest — keys only

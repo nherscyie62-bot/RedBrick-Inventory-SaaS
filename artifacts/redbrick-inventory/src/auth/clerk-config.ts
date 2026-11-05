@@ -26,3 +26,10 @@ export function getClerkPublishableKey(value: string | undefined): string | unde
     return undefined;
   }
 }
+
+/** Connection hint only: never replace or derive the supplied Clerk key. */
+export function getClerkFrontendOrigin(value: string | undefined): string | undefined {
+  const key = getClerkPublishableKey(value);
+  if (!key) return undefined;
+  return `https://${atob(key.split('_')[2]).slice(0, -1)}`;
+}

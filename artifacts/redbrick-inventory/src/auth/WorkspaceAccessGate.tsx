@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { getGetTenantContextQueryKey, useGetTenantContext } from "@workspace/api-client-react";
 import { useMaloAuth } from "./AuthProvider";
 import { accessErrorStatus, workspaceAccessProblem } from "./workspace-access";
+import { AppLoadingScreen } from "@/components/AppLoadingScreen";
 
 export function WorkspaceAccessGate({ children }: { children: ReactNode }) {
   const { user, signOut } = useMaloAuth();
@@ -31,6 +32,6 @@ export function WorkspaceAccessGate({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (!tenant.data) return <main className="grid min-h-[100dvh] place-items-center bg-background px-5" role="status">Checking your workspace access…</main>;
+  if (!tenant.data) return <AppLoadingScreen message="Checking your workspace access…" />;
   return <>{children}</>;
 }

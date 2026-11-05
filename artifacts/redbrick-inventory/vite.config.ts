@@ -2,6 +2,8 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { compressAssetDirectory } from './build-compression';
+import { getClerkFrontendOrigin } from './src/auth/clerk-config';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
@@ -19,6 +21,31 @@ export default defineConfig({
   base: basePath,
   envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
   plugins: [
+    {
+      name: 'malo-startup-delivery',
+      apply: 'build',
+      transformIndexHtml() {
+        const origins = new Set<string>();
+        const clerkOrigin = getClerkFrontendOrigin(process.env.VITE_CLERK_PUBLISHABLE_KEY);
+        if (clerkOrigin) origins.add(clerkOrigin);
+        if (process.env.VITE_API_URL) {
+          try {
+            const api = new URL(process.env.VITE_API_URL);
+            if (['https:', 'http:'].includes(api.protocol) && !api.username && !api.password) {
+              origins.add(api.origin);
+            }
+          } catch { /* Invalid API configuration is reported by the app's existing validator. */ }
+        }
+        return [...origins].map((href) => ({
+          tag: 'link',
+          attrs: { rel: 'preconnect', href, crossorigin: 'anonymous' },
+          injectTo: 'head' as const,
+        }));
+      },
+      async closeBundle() {
+        await compressAssetDirectory(path.resolve(import.meta.dirname, 'dist/public'));
+      },
+    },
     react(),
     tailwindcss({ optimize: false }),
     runtimeErrorOverlay(),

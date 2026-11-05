@@ -4,6 +4,7 @@ import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
 import { ClerkLoadStatus } from '@/auth/ClerkLoadStatus';
+import { AppLoadingScreen } from '@/components/AppLoadingScreen';
 import { WorkspaceAccessGate } from '@/auth/WorkspaceAccessGate';
 import { getClerkPublishableKey } from '@/auth/clerk-config';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
@@ -96,11 +97,15 @@ import {
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
-import { CreditNotesPage, InvoiceDocumentModal, PaymentsPage } from '@/finance/FinancePages';
 import { invoiceDraftTotal } from '@/finance/money';
-import { PromotionsPage, ReturnsPage, WriteoffsPage } from '@/exceptions/ExceptionPages';
 
 const ReportsPage = lazy(() => import('@/reports/ReportsPage'));
+const CreditNotesPage = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.CreditNotesPage })));
+const PaymentsPage = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.PaymentsPage })));
+const InvoiceDocumentModal = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.InvoiceDocumentModal })));
+const PromotionsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.PromotionsPage })));
+const ReturnsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.ReturnsPage })));
+const WriteoffsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.WriteoffsPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -361,7 +366,6 @@ function AppShell({ children }: { children: ReactNode }) {
                     >
                       <Icon className={`h-4 w-4 ${active ? 'text-primary-foreground' : 'text-sidebar-foreground/45 group-hover:text-sidebar-foreground'}`} />
                       {item.label}
-                      {item.label === 'Inventory' && <span className={`ml-auto rounded-md px-1.5 py-0.5 font-mono text-[9px] ${active ? 'bg-primary-foreground/15' : 'bg-sidebar-accent text-sidebar-foreground/50'}`}>12</span>}
                     </Link>
                   );
                 })}
@@ -1686,7 +1690,7 @@ function InvoicesPage() {
           {!invoices.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={ReceiptText} title={search || statusFilter !== 'all' ? 'No matching invoices' : 'No invoices yet'} description={search || statusFilter !== 'all' ? 'Try a different search or status filter.' : 'Create a draft to start your sales ledger.'} action={!search && statusFilter === 'all' ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button> : undefined} /></td></tr>}
         </tbody></table>
       </TableFrame>}
-      {viewInvoiceId && <InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} />}
+      {viewInvoiceId && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/90"><AppLoadingScreen compact message="Preparing your invoice…" /></div>}><InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} /></Suspense>}
       {open && <Modal title={editingInvoiceId ? 'Edit invoice draft' : 'New invoice draft'} description={editingInvoiceId ? 'Update the draft details before posting. Stock is not affected until the invoice is posted.' : 'Build the invoice now; posting deducts stock and moves it into the issued ledger.'} onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
         {editingInvoiceId && !editInvoiceReady && !editLoadError && <div role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground">Loading the latest draft details…</div>}
         {editingInvoiceId && editLoadError && <QueryError message={editLoadError} />}
@@ -1807,7 +1811,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 function HomeRedirect() {
   const { isLoading, user } = useMaloAuth();
   if (isLoading) {
-    return <div className="grid min-h-[100dvh] place-items-center bg-background px-5" aria-label="Loading MALO"><ClerkLoadStatus /></div>;
+    return <ClerkLoadStatus waitingForSession message="Opening MALO…" />;
   }
   return <Redirect to={user ? "/workspace" : "/sign-in"} />;
 }
@@ -1815,7 +1819,7 @@ function HomeRedirect() {
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isLoading, user } = useMaloAuth();
   if (isLoading) {
-    return <div className="grid min-h-[100dvh] place-items-center bg-background px-5" aria-label="Checking session"><ClerkLoadStatus /></div>;
+    return <ClerkLoadStatus waitingForSession message="Checking your secure session…" />;
   }
   if (!user) {
     return <Redirect to="/sign-in" />;
@@ -1847,7 +1851,7 @@ function LoginPage() {
             <h2 className="text-3xl font-extrabold tracking-[-0.06em]">Sign in to MALO</h2>
             <p className="mt-2 text-[13px] leading-6 text-muted-foreground">Use the email and password you set after your workspace invitation.</p>
           </div>
-          <ClerkLoadStatus />
+          <ClerkLoadStatus compact />
           <SignIn
             routing="path"
             path={`${basePath}/sign-in`}
@@ -1977,6 +1981,10 @@ function ShellRoute({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }
 
+function PageLoadingBoundary({ children, message }: { children: ReactNode; message: string }) {
+  return <Suspense fallback={<AppLoadingScreen compact message={message} />}>{children}</Suspense>;
+}
+
 function Router() {
   return <Switch>
     <Route path="/" component={HomeRedirect} />
@@ -1991,12 +1999,12 @@ function Router() {
     <Route path="/warehouses" component={() => <ProtectedShell><WarehousesPage /></ProtectedShell>} />
     <Route path="/inventory" component={() => <ProtectedShell><InventoryPage /></ProtectedShell>} />
     <Route path="/invoices" component={() => <ProtectedShell><InvoicesPage /></ProtectedShell>} />
-    <Route path="/credit-notes" component={() => <ProtectedShell><CreditNotesPage /></ProtectedShell>} />
-    <Route path="/payments" component={() => <ProtectedShell><PaymentsPage /></ProtectedShell>} />
-    <Route path="/returns" component={() => <ProtectedShell><ReturnsPage /></ProtectedShell>} />
-    <Route path="/writeoffs" component={() => <ProtectedShell><WriteoffsPage /></ProtectedShell>} />
-    <Route path="/promotions" component={() => <ProtectedShell><PromotionsPage /></ProtectedShell>} />
-    <Route path="/reports" component={() => <ProtectedShell><Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading reports…</div>}><ReportsPage /></Suspense></ProtectedShell>} />
+    <Route path="/credit-notes" component={() => <ProtectedShell><PageLoadingBoundary message="Loading credit notes…"><CreditNotesPage /></PageLoadingBoundary></ProtectedShell>} />
+    <Route path="/payments" component={() => <ProtectedShell><PageLoadingBoundary message="Loading payments…"><PaymentsPage /></PageLoadingBoundary></ProtectedShell>} />
+    <Route path="/returns" component={() => <ProtectedShell><PageLoadingBoundary message="Loading returns…"><ReturnsPage /></PageLoadingBoundary></ProtectedShell>} />
+    <Route path="/writeoffs" component={() => <ProtectedShell><PageLoadingBoundary message="Loading write-offs…"><WriteoffsPage /></PageLoadingBoundary></ProtectedShell>} />
+    <Route path="/promotions" component={() => <ProtectedShell><PageLoadingBoundary message="Loading marketing…"><PromotionsPage /></PageLoadingBoundary></ProtectedShell>} />
+    <Route path="/reports" component={() => <ProtectedShell><PageLoadingBoundary message="Loading reports…"><ReportsPage /></PageLoadingBoundary></ProtectedShell>} />
     <Route path="/settings" component={() => <ProtectedShell><SettingsPage /></ProtectedShell>} />
     <Route component={NotFound} />
   </Switch>;

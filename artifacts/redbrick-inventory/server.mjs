@@ -10,7 +10,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const root = path.join(import.meta.dirname, "dist/public");
 await access(path.join(root, "index.html"));
 const index = await readFile(path.join(root, "index.html"));
-const staticFiles = sirv(root, { etag: true, gzip: true, brotli: true });
+const staticFiles = sirv(root, {
+  etag: true, gzip: true, brotli: true,
+  setHeaders(res, pathname) {
+    // Only fingerprinted build assets are immutable; HTML must pick up new builds.
+    const asset = pathname.startsWith("/assets/");
+    res.setHeader("Cache-Control", asset ? "public, max-age=31536000, immutable" : "no-cache");
+  },
+});
 const server = createServer((req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");

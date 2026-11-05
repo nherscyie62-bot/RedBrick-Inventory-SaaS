@@ -1,14 +1,19 @@
-import { ClerkFailed, ClerkLoading } from '@clerk/react';
+import { ClerkFailed, ClerkLoaded, ClerkLoading } from '@clerk/react';
+import { AppLoadingScreen } from '@/components/AppLoadingScreen';
 
-export function ClerkLoadStatus() {
+export function ClerkLoadStatus({
+  compact = false,
+  waitingForSession = false,
+  message = 'Loading secure sign-in…',
+}: { compact?: boolean; waitingForSession?: boolean; message?: string }) {
+  const loading = <AppLoadingScreen compact={compact} message={message} />;
   return (
     <>
-      <ClerkLoading>
-        <p role="status" className="rounded-xl border border-border bg-card p-5 text-center text-sm text-muted-foreground">
-          Loading secure sign-in…
-        </p>
-      </ClerkLoading>
+      <ClerkLoading>{loading}</ClerkLoading>
+      {/* Session/user hydration can still be pending after Clerk's SDK has loaded. */}
+      {waitingForSession && <ClerkLoaded>{loading}</ClerkLoaded>}
       <ClerkFailed>
+        <div className={compact ? '' : 'grid min-h-[100dvh] place-items-center bg-background p-5'}>
         <section role="alert" className="max-w-md rounded-xl border border-destructive/25 bg-card p-5 text-center">
           <h2 className="text-sm font-bold">Secure sign-in couldn’t load</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -22,6 +27,7 @@ export function ClerkLoadStatus() {
             Try again
           </button>
         </section>
+        </div>
       </ClerkFailed>
     </>
   );

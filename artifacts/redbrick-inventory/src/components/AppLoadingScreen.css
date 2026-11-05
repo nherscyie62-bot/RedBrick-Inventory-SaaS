@@ -1,0 +1,137 @@
+.malo-loading {
+  --malo-ink: #343842;
+  --malo-muted: #85878b;
+  --malo-paper: #f7f5f0;
+  --malo-red: #e3192d;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+  color: var(--malo-ink);
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.86), transparent 57%),
+    var(--malo-paper);
+  font-family: 'Manrope', 'DM Sans', system-ui, sans-serif;
+  text-align: center;
+}
+
+.malo-loading__content {
+  display: flex;
+  width: min(100%, 340px);
+  flex-direction: column;
+  align-items: center;
+  animation: malo-loading-arrive 480ms cubic-bezier(.2, .7, .25, 1) both;
+}
+
+.malo-loading__logo {
+  display: block;
+  width: min(202px, 72vw);
+  height: auto;
+  object-fit: contain;
+}
+
+.malo-loading__activity {
+  display: flex;
+  height: 18px;
+  align-items: center;
+  gap: 5px;
+  margin-top: 31px;
+}
+
+.malo-loading__activity span {
+  display: block;
+  width: 4px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--malo-red);
+  transform-origin: center;
+  animation: malo-loading-pulse 880ms ease-in-out infinite;
+}
+
+.malo-loading__activity span:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.malo-loading__activity span:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+.malo-loading__message {
+  margin: 13px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.5;
+}
+
+.malo-loading__caption {
+  margin: 6px 0 0;
+  color: var(--malo-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.malo-loading--compact {
+  min-height: 0;
+  padding: 20px 12px;
+  background: transparent;
+}
+
+.malo-loading--compact .malo-loading__content {
+  width: min(100%, 290px);
+}
+
+.malo-loading--compact .malo-loading__logo {
+  width: min(154px, 58vw);
+}
+
+.malo-loading--compact .malo-loading__activity {
+  margin-top: 20px;
+}
+
+.malo-loading--compact .malo-loading__message {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+@keyframes malo-loading-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes malo-loading-pulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scaleY(0.72);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.75);
+  }
+}
+
+@media (max-width: 360px) {
+  .malo-loading {
+    padding: 18px;
+  }
+
+  .malo-loading__activity {
+    margin-top: 25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .malo-loading__content,
+  .malo-loading__activity span {
+    animation: none;
+  }
+}

@@ -8,7 +8,7 @@
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "start": "node server.mjs",
-    "test": "pnpm run build && node --experimental-strip-types --test src/auth/*.test.mjs server.test.mjs",
+    "test": "pnpm run build && node --experimental-strip-types --test src/auth/*.test.mjs server.test.mjs build-compression.test.mjs",
     "test:unit": "pnpm run test:auth",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:auth": "node --experimental-strip-types --test src/auth/*.test.mjs"
