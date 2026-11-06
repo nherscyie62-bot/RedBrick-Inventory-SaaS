@@ -58,7 +58,7 @@ describe("isolated API HTTP boundaries", () => {
 
   for (const route of [
     "/customers", "/products", "/inventory/balances", "/invoices",
-    "/payments", "/credit-notes", "/invoices/qa/tax-audit",
+    "/payments", "/credit-notes", "/invoices/qa/tax-audit", "/tenant/context",
   ]) {
     test(`anonymous GET ${route} is denied before accessing business data`, async () => {
       const response = await fetch(`${base}/api${route}`);
@@ -68,7 +68,7 @@ describe("isolated API HTTP boundaries", () => {
   }
 
   for (const route of [
-    "/invoices", "/payments", "/credit-notes", "/inventory/movements", "/returns", "/writeoffs",
+    "/invoices", "/payments", "/credit-notes", "/inventory/movements", "/returns", "/writeoffs", "/tenant/invitations",
   ]) {
     test(`anonymous POST ${route} cannot mutate records`, async () => {
       const response = await fetch(`${base}/api${route}`, {

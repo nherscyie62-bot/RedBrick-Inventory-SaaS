@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import {
   CreateTenantInvitationBody,
   CreateTenantInvitationResponse,
@@ -23,6 +23,7 @@ import {
 } from "../lib/tenant";
 import { getClerkClient } from "../lib/clerk";
 import { allowedCorsOrigins } from "../lib/cors";
+import { inviteWorkspaceAccount, WorkspaceInvitationError } from "../lib/workspaceInvitation";
 
 const router: IRouter = Router();
 
@@ -123,103 +124,90 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     return;
   }
   if (existingProfile?.authProviderId) {
-    res.status(409).json({ error: "This customer already has workspace access" });
+    res.status(409).json({ error: "This account already has workspace access. Ask them to select Check access again." });
     return;
   }
 
-  let invitation: Awaited<
-    ReturnType<ReturnType<typeof getClerkClient>["invitations"]["createInvitation"]>
-  >;
+  const clerk = getClerkClient();
   try {
-    invitation = await getClerkClient().invitations.createInvitation({
-      emailAddress: email,
-      redirectUrl: redirectUrl.toString(),
-      ignoreExisting: false,
-      notify: true,
+    const result = await inviteWorkspaceAccount({
+      isOwner: res.locals.isWorkspaceOwner === true,
+      email,
+      createInvitation: () => clerk.invitations.createInvitation({
+        emailAddress: email,
+        redirectUrl: redirectUrl.toString(),
+        ignoreExisting: false,
+        notify: true,
+      }),
+      findUsers: async (address) => (await clerk.users.getUserList({
+        emailAddress: [address],
+        limit: 2,
+      })).data,
+      revokeInvitation: (id) => clerk.invitations.revokeInvitation(id),
+      onRevokeFailure: (error) => req.log.error({ err: error }, "Could not revoke an invitation after profile setup failed"),
+      saveProfile: (authProviderId) => db.transaction(async (tx) => {
+        const [linked] = existingProfile
+          ? await tx
+              .update(profilesTable)
+              .set({ authProviderId })
+              .where(and(
+                eq(profilesTable.id, existingProfile.id),
+                isNull(profilesTable.authProviderId),
+                ne(profilesTable.role, "Tenant Owner"),
+              ))
+              .returning({ id: profilesTable.id })
+          : await tx
+              .insert(profilesTable)
+              .values({
+                authProviderId,
+                name: email.split("@")[0] || "Workspace member",
+                email,
+                role: "Workspace Member",
+                permissions: [
+                  "dashboard.view",
+                  "customers.view",
+                  "customers.create",
+                  "products.view",
+                  "products.create",
+                  "warehouses.view",
+                  "warehouses.create",
+                ],
+              })
+              .onConflictDoNothing()
+              .returning({ id: profilesTable.id });
+        const profileId = linked?.id;
+        if (!profileId) throw new WorkspaceInvitationError(409, "This account's access changed. Refresh the page before retrying.");
+
+        const [membership] = await tx
+          .select({ id: tenantMembershipsTable.id })
+          .from(tenantMembershipsTable)
+          .where(
+            and(
+              eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+              eq(tenantMembershipsTable.profileId, profileId),
+            ),
+          )
+          .limit(1);
+        if (!membership) {
+          await tx.insert(tenantMembershipsTable).values({
+            tenantId: MALO_TENANT_ID,
+            profileId,
+          });
+        }
+        return profileId;
+      }),
     });
+    res.status(201).json(CreateTenantInvitationResponse.parse(result));
   } catch (error) {
-    const clerkError = error as { status?: number; errors?: Array<{ code?: string }> };
-    const isConflict = clerkError.errors?.some((item) =>
-      ["form_identifier_exists", "invitation_exists", "resource_already_exists"].includes(item.code ?? ""),
-    ) ?? false;
-    req.log.warn(
-      { status: clerkError.status, codes: clerkError.errors?.map((item) => item.code) },
-      "Clerk rejected a workspace invitation",
-    );
-    res.status(isConflict ? 409 : clerkError.status === 422 ? 400 : 502).json({
-      error: isConflict
-        ? "This email already has a Clerk account or active invitation"
-        : "The invitation could not be sent",
+    const known = error instanceof WorkspaceInvitationError;
+    req.log.warn({
+      status: known ? error.status : 503,
+      reason: known ? error.message : "Unexpected workspace setup failure",
+    }, "Workspace access could not be prepared");
+    res.status(known ? error.status : 503).json({
+      error: known ? error.message : "Workspace access could not be saved. Please try again.",
     });
-    return;
   }
-
-  try {
-    await db.transaction(async (tx) => {
-      const [linked] = existingProfile
-        ? await tx
-            .update(profilesTable)
-            .set({ authProviderId: null })
-            .where(eq(profilesTable.id, existingProfile.id))
-            .returning({ id: profilesTable.id })
-        : await tx
-            .insert(profilesTable)
-            .values({
-              authProviderId: null,
-              name: email.split("@")[0] || "Workspace member",
-              email,
-              role: "Workspace Member",
-              permissions: [
-                "dashboard.view",
-                "customers.view",
-                "customers.create",
-                "products.view",
-                "products.create",
-                "warehouses.view",
-                "warehouses.create",
-              ],
-            })
-            .onConflictDoNothing()
-            .returning({ id: profilesTable.id });
-      const profileId = linked?.id ?? existingProfile?.id;
-      if (!profileId) throw new Error("Could not create workspace profile");
-
-      const [membership] = await tx
-        .select({ id: tenantMembershipsTable.id })
-        .from(tenantMembershipsTable)
-        .where(
-          and(
-            eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
-            eq(tenantMembershipsTable.profileId, profileId),
-          ),
-        )
-        .limit(1);
-      if (!membership) {
-        await tx.insert(tenantMembershipsTable).values({
-          tenantId: MALO_TENANT_ID,
-          profileId,
-        });
-      }
-    });
-  } catch (error) {
-    try {
-      await getClerkClient().invitations.revokeInvitation(invitation.id);
-    } catch (revokeError) {
-      req.log.error({ err: revokeError }, "Could not revoke an invitation after profile setup failed");
-    }
-    req.log.error(
-      { err: error, clerkInvitationId: invitation.id },
-      "Could not prepare the invited account's workspace profile",
-    );
-    res.status(502).json({ error: "The invitation was sent, but workspace access was not set up. Contact the owner." });
-    return;
-  }
-
-  res.status(201).json(CreateTenantInvitationResponse.parse({
-    id: invitation.id,
-    email,
-    status: "pending",
-  }));
 });
 
 router.get("/tenant/settings", async (_req, res): Promise<void> => {

@@ -1776,14 +1776,18 @@ function SettingsPage() {
 function TeamInvitationPanel() {
   const invitation = useCreateTenantInvitation();
   const [email, setEmail] = useState('');
-  const [sentTo, setSentTo] = useState('');
+  const [sent, setSent] = useState<{ email: string; status: string } | null>(null);
+  const errorData = (invitation.error as { data?: unknown } | null)?.data;
+  const invitationError = errorData && typeof errorData === 'object' && 'error' in errorData && typeof errorData.error === 'string'
+    ? errorData.error
+    : 'Could not add this teammate. Check the connection and try again.';
   const sendInvite = (event: FormEvent) => {
     event.preventDefault();
-    setSentTo('');
+    setSent(null);
     const redirectUrl = new URL(`${basePath}/sign-up`, window.location.origin).toString();
     invitation.mutate(
       { data: { email: email.trim().toLowerCase(), redirectUrl } },
-      { onSuccess: (result) => { setSentTo(result.email); setEmail(''); } },
+      { onSuccess: (result) => { setSent({ email: result.email, status: result.status }); setEmail(''); } },
     );
   };
 
@@ -1791,15 +1795,17 @@ function TeamInvitationPanel() {
     <section className="mt-5 rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6">
       <div className="flex items-start gap-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Users className="h-4 w-4" /></div>
-        <div><h2 className="text-sm font-extrabold">Team access</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted-foreground">Invite a teammate by email. They can create an account only through the one-time invitation link.</p></div>
+        <div><h2 className="text-sm font-extrabold">Team access</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted-foreground">Add a teammate using their verified sign-in email. New accounts receive an invitation; existing accounts receive workspace access without another signup.</p></div>
       </div>
       <form onSubmit={sendInvite} className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full max-w-md"><Field label="Teammate email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>
-        <Button type="submit" disabled={invitation.isPending || !email.trim()} data-testid="button-send-team-invitation"><Users className="h-3.5 w-3.5" />{invitation.isPending ? 'Sending…' : 'Send invitation'}</Button>
+        <Button type="submit" disabled={invitation.isPending || !email.trim()} data-testid="button-send-team-invitation"><Users className="h-3.5 w-3.5" />{invitation.isPending ? 'Adding…' : 'Add teammate'}</Button>
       </form>
-      {sentTo && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">Invitation sent to {sentTo}.</p>}
-      {invitation.isError && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">Could not send the invitation. Check the email or whether an account or invitation already exists.</p>}
-      <p className="mt-4 text-[10px] leading-5 text-muted-foreground">New team members are invited as workspace members. Only the owner can send invitations.</p>
+      {sent && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">{sent.status === 'active'
+        ? `Workspace access enabled for ${sent.email}. They can sign in or select “Check access again”.`
+        : `Invitation sent to ${sent.email}. They should open it using the invited email.`}</p>}
+      {invitation.isError && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">{invitationError}</p>}
+      <p className="mt-4 text-[10px] leading-5 text-muted-foreground">Only the MALO owner can add workspace members. Clerk dashboard roles do not grant MALO permissions.</p>
     </section>
   );
 }

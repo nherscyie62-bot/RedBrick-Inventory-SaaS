@@ -103,6 +103,21 @@ This creates and removes only its own uniquely named test database. Do not run t
 - Confirm owner sign-in, member invitation, invoice posting, payment receipts, statements, and authorized tax-audit export after deployment.
 - Choose/configure persistent evidence storage separately. An app/database deployment alone does not make uploads production-ready.
 
+### Adding teammates who already have Clerk accounts
+
+Use **MALO Settings → Team access → Add teammate** as the MALO owner, even if
+the person was already added in the Clerk dashboard. Clerk roles alone do not
+create MALO workspace access. Enter the person's exact verified primary sign-in
+email. New accounts receive a signup invitation (`pending`); existing verified
+accounts are linked to a MALO member profile and membership (`active`) without
+another signup email. They can then select **Check access again** or sign in.
+
+This grants the existing workspace-member permissions, not MALO owner access.
+The owner email is not a team-membership list: never change `MALO_OWNER_EMAIL`
+to resolve a teammate's access problem. Deploy both API and frontend updates
+before retrying an invitation that previously failed because the account
+already existed. No schema migration or account deletion is needed for this fix.
+
 ## Railway project setup
 
 The **MALO** project has a `production` environment with these resources. Service provisioning and source deployment are separate steps; use `railway status` to check their current runtime state.

@@ -32,3 +32,9 @@ Railway production should use the external Clerk production instance; developmen
 **Why:** the user requested production sign-in after connecting their custom domain.
 
 **How to apply:** use matching live-instance keys on the Railway frontend and API without replacing the separate workspace preview's authentication configuration. Confirm production account access before declaring the switch complete.
+
+Owner-authorized access for an existing Clerk identity must not depend on creating a new-account invitation. Do not delete/recreate identities to resolve membership issues.
+
+**Why:** production invitations for an existing account were rejected with `form_identifier_exists` before MALO's access setup ran, leaving a person able to sign in but unable to enter the workspace.
+
+**How to apply:** distinguish new-account signup invitations from owner-approved linking of an existing verified primary email. Neither path may trust Clerk administrator metadata as MALO owner authorization.
