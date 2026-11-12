@@ -23,6 +23,104 @@ tags:
   - name: storage
 
 paths:
+  /module-lookups/{module}/customers:
+    get:
+      operationId: getModuleCustomers
+      tags: [tenant]
+      summary: Read-only customer data needed by an allowed workflow
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+      responses:
+        "200":
+          description: Workflow customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Customer" }
+        "403": { description: Module does not allow this lookup }
+  /module-lookups/{module}/products:
+    get:
+      operationId: getModuleProducts
+      tags: [tenant]
+      summary: Read-only product data needed by an allowed workflow
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+      responses:
+        "200":
+          description: Workflow products
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
+        "403": { description: Module does not allow this lookup }
+  /module-lookups/{module}/warehouses:
+    get:
+      operationId: getModuleWarehouses
+      tags: [tenant]
+      summary: Read-only warehouses needed by an allowed workflow
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+      responses:
+        "200":
+          description: Workflow warehouses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Warehouse" }
+        "403": { description: Module does not allow this lookup }
+  /module-lookups/{module}/invoices:
+    get:
+      operationId: getModuleInvoices
+      tags: [tenant]
+      summary: Read-only invoices needed for payments and credits
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+      responses:
+        "200":
+          description: Workflow invoices
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Invoice" }
+        "403": { description: Module does not allow this lookup }
+  /module-lookups/{module}/balances:
+    get:
+      operationId: getModuleBalances
+      tags: [tenant]
+      summary: Read-only stock balances needed by an allowed workflow
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+      responses:
+        "200":
+          description: Workflow stock balances
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InventoryBalance" }
+        "403": { description: Module does not allow this lookup }
+  /module-lookups/{module}/invoices/{invoiceId}:
+    get:
+      operationId: getModuleInvoice
+      tags: [tenant]
+      summary: Read a customer invoice in an allowed payment or credit workflow
+      parameters:
+        - $ref: "#/components/parameters/LookupModule"
+        - name: invoiceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Customer-facing invoice without private tax audit data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invoice" }
+        "403": { description: Module does not allow this lookup }
   /healthz:
     get:
       operationId: healthCheck
@@ -1114,6 +1212,12 @@ paths:
               schema: { type: string, format: binary }
 
 components:
+  parameters:
+    LookupModule:
+      name: module
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/WorkspaceModule" }
   schemas:
     HealthStatus:
       type: object
@@ -1174,7 +1278,20 @@ components:
           type: array
           items:
             type: string
-      required: [id, name, email, role, permissions]
+        moduleAccess:
+          $ref: "#/components/schemas/WorkspaceModuleAccess"
+      required: [id, name, email, role, permissions, moduleAccess]
+
+    WorkspaceModule:
+      type: string
+      enum: [dashboard, inventory, invoices, credit-notes, payments, customers, products, warehouses, returns, writeoffs, promotions, reports]
+
+    WorkspaceModuleAccess:
+      type: array
+      maxItems: 12
+      uniqueItems: true
+      items:
+        $ref: "#/components/schemas/WorkspaceModule"
 
     TenantInvitationInput:
       type: object
@@ -1184,6 +1301,8 @@ components:
           format: email
         role:
           $ref: "#/components/schemas/TenantAssignableRole"
+        moduleAccess:
+          $ref: "#/components/schemas/WorkspaceModuleAccess"
         redirectUrl:
           type: string
           format: uri
@@ -1216,16 +1335,20 @@ components:
           format: email
         role:
           $ref: "#/components/schemas/WorkspaceRole"
+        moduleAccess:
+          $ref: "#/components/schemas/WorkspaceModuleAccess"
         status:
           type: string
           enum: [active, pending]
-      required: [id, name, email, role, status]
+      required: [id, name, email, role, status, moduleAccess]
 
     TenantMemberRoleUpdate:
       type: object
       properties:
         role:
           $ref: "#/components/schemas/TenantAssignableRole"
+        moduleAccess:
+          $ref: "#/components/schemas/WorkspaceModuleAccess"
       required: [role]
     TenantInvitationRevocation:
       type: object

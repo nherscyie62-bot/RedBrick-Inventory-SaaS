@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useSearch } from 'wouter';
 import { AlertCircle, ArrowLeft, Printer, ReceiptText, Search, X } from 'lucide-react';
 import { BUSINESS_NAME, maloLogo } from '../lib/brand';
+import { useDocumentInvoice, useWorkflowCustomers, useWorkflowInvoices } from '../hooks/useWorkflowLookups';
 import {
   getGetCustomerStatementQueryKey,
   getGetDashboardActivityQueryKey,
@@ -19,13 +20,10 @@ import {
   useCreateCreditNote,
   useCreatePayment,
   useGetCustomerStatement,
-  useGetInvoice,
   useGetInvoiceTaxAudit,
   useGetTenantContext,
   useGetTenantSettings,
   useListCreditNotes,
-  useListCustomers,
-  useListInvoices,
   useListPayments,
   useReverseCreditNote,
   type CreditNote,
@@ -59,11 +57,11 @@ function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
 }
 
 export function InvoiceDocumentModal({ invoiceId, onClose }: { invoiceId: string; onClose: () => void }) {
-  const invoiceQuery = useGetInvoice(invoiceId, { query: { queryKey: getGetInvoiceQueryKey(invoiceId) } });
+  const invoiceQuery = useDocumentInvoice(invoiceId);
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const invoice = invoiceQuery.data;
-  const customerQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const customerQuery = useWorkflowCustomers();
   const customer = customerQuery.data?.find((item) => item.id === invoice?.customerId);
   const currency = 'GHS';
   const printReady = !!invoice && !!tenantQuery.data && !!settingsQuery.data && !!customer &&
@@ -216,10 +214,10 @@ export function PaymentsPage() {
   }, [customerParam]);
   const [recordOpen, setRecordOpen] = useState(false);
   const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
-  const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const customersQuery = useWorkflowCustomers();
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
-  const invoicesQuery = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
+  const invoicesQuery = useWorkflowInvoices();
   const paymentsQuery = useListPayments(customerFilter ? { customerId: customerFilter } : undefined, { query: { queryKey: getListPaymentsQueryKey(customerFilter ? { customerId: customerFilter } : undefined) } });
   const customer = customersQuery.data?.find((item) => item.id === customerFilter);
   const setCustomer = (value: string) => {
@@ -310,8 +308,8 @@ export function CreditNotesPage() {
   const creditNotesQuery = useListCreditNotes(listParams, {
     query: { queryKey: getListCreditNotesQueryKey(listParams) },
   });
-  const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
-  const invoicesQuery = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
+  const customersQuery = useWorkflowCustomers();
+  const invoicesQuery = useWorkflowInvoices();
   const createCreditNote = useCreateCreditNote();
   const reverseCreditNote = useReverseCreditNote();
   const [formOpen, setFormOpen] = useState(false);
@@ -590,7 +588,7 @@ function CreditNotePrint({ note, tenant, settings }: { note: CreditNote; tenant?
 }
 
 export function SearchPaymentReceiptModal({ payment, onClose }: { payment: Payment; onClose: () => void }) {
-  const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const customersQuery = useWorkflowCustomers();
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   return <PaymentReceiptModal

@@ -103,6 +103,473 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getGetModuleCustomersUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+
+
+
+
+  return `/api/module-lookups/${module}/customers`
+}
+
+/**
+ * @summary Read-only customer data needed by an allowed workflow
+ */
+export const getModuleCustomers = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: Parameters<typeof customFetch>[1]): Promise<Customer[]> => {
+
+  return customFetch<Customer[]>(getGetModuleCustomersUrl(module),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleCustomersQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+    return [
+    `/api/module-lookups/${module}/customers`
+    ] as const;
+    }
+
+
+export const getGetModuleCustomersQueryOptions = <TData = Awaited<ReturnType<typeof getModuleCustomers>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleCustomersQueryKey(module);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleCustomers>>> = ({ signal }) => getModuleCustomers(module, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleCustomers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleCustomers>>>
+export type GetModuleCustomersQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read-only customer data needed by an allowed workflow
+ */
+
+export function useGetModuleCustomers<TData = Awaited<ReturnType<typeof getModuleCustomers>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleCustomersQueryOptions(module,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModuleProductsUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+
+
+
+
+  return `/api/module-lookups/${module}/products`
+}
+
+/**
+ * @summary Read-only product data needed by an allowed workflow
+ */
+export const getModuleProducts = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: Parameters<typeof customFetch>[1]): Promise<Product[]> => {
+
+  return customFetch<Product[]>(getGetModuleProductsUrl(module),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleProductsQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+    return [
+    `/api/module-lookups/${module}/products`
+    ] as const;
+    }
+
+
+export const getGetModuleProductsQueryOptions = <TData = Awaited<ReturnType<typeof getModuleProducts>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleProducts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleProductsQueryKey(module);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleProducts>>> = ({ signal }) => getModuleProducts(module, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleProducts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleProductsQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleProducts>>>
+export type GetModuleProductsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read-only product data needed by an allowed workflow
+ */
+
+export function useGetModuleProducts<TData = Awaited<ReturnType<typeof getModuleProducts>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleProducts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleProductsQueryOptions(module,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModuleWarehousesUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+
+
+
+
+  return `/api/module-lookups/${module}/warehouses`
+}
+
+/**
+ * @summary Read-only warehouses needed by an allowed workflow
+ */
+export const getModuleWarehouses = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: Parameters<typeof customFetch>[1]): Promise<Warehouse[]> => {
+
+  return customFetch<Warehouse[]>(getGetModuleWarehousesUrl(module),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleWarehousesQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+    return [
+    `/api/module-lookups/${module}/warehouses`
+    ] as const;
+    }
+
+
+export const getGetModuleWarehousesQueryOptions = <TData = Awaited<ReturnType<typeof getModuleWarehouses>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleWarehouses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleWarehousesQueryKey(module);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleWarehouses>>> = ({ signal }) => getModuleWarehouses(module, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleWarehouses>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleWarehousesQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleWarehouses>>>
+export type GetModuleWarehousesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read-only warehouses needed by an allowed workflow
+ */
+
+export function useGetModuleWarehouses<TData = Awaited<ReturnType<typeof getModuleWarehouses>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleWarehouses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleWarehousesQueryOptions(module,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModuleInvoicesUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+
+
+
+
+  return `/api/module-lookups/${module}/invoices`
+}
+
+/**
+ * @summary Read-only invoices needed for payments and credits
+ */
+export const getModuleInvoices = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: Parameters<typeof customFetch>[1]): Promise<Invoice[]> => {
+
+  return customFetch<Invoice[]>(getGetModuleInvoicesUrl(module),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleInvoicesQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+    return [
+    `/api/module-lookups/${module}/invoices`
+    ] as const;
+    }
+
+
+export const getGetModuleInvoicesQueryOptions = <TData = Awaited<ReturnType<typeof getModuleInvoices>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleInvoicesQueryKey(module);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleInvoices>>> = ({ signal }) => getModuleInvoices(module, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoices>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleInvoicesQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleInvoices>>>
+export type GetModuleInvoicesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read-only invoices needed for payments and credits
+ */
+
+export function useGetModuleInvoices<TData = Awaited<ReturnType<typeof getModuleInvoices>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoices>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleInvoicesQueryOptions(module,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModuleBalancesUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+
+
+
+
+  return `/api/module-lookups/${module}/balances`
+}
+
+/**
+ * @summary Read-only stock balances needed by an allowed workflow
+ */
+export const getModuleBalances = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: Parameters<typeof customFetch>[1]): Promise<InventoryBalance[]> => {
+
+  return customFetch<InventoryBalance[]>(getGetModuleBalancesUrl(module),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleBalancesQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',) => {
+    return [
+    `/api/module-lookups/${module}/balances`
+    ] as const;
+    }
+
+
+export const getGetModuleBalancesQueryOptions = <TData = Awaited<ReturnType<typeof getModuleBalances>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleBalances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleBalancesQueryKey(module);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleBalances>>> = ({ signal }) => getModuleBalances(module, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleBalances>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleBalancesQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleBalances>>>
+export type GetModuleBalancesQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read-only stock balances needed by an allowed workflow
+ */
+
+export function useGetModuleBalances<TData = Awaited<ReturnType<typeof getModuleBalances>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports', options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleBalances>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleBalancesQueryOptions(module,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetModuleInvoiceUrl = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',
+    invoiceId: string,) => {
+
+
+
+
+  return `/api/module-lookups/${module}/invoices/${invoiceId}`
+}
+
+/**
+ * @summary Read a customer invoice in an allowed payment or credit workflow
+ */
+export const getModuleInvoice = async (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',
+    invoiceId: string, options?: Parameters<typeof customFetch>[1]): Promise<Invoice> => {
+
+  return customFetch<Invoice>(getGetModuleInvoiceUrl(module,invoiceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetModuleInvoiceQueryKey = (module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',
+    invoiceId: string,) => {
+    return [
+    `/api/module-lookups/${module}/invoices/${invoiceId}`
+    ] as const;
+    }
+
+
+export const getGetModuleInvoiceQueryOptions = <TData = Awaited<ReturnType<typeof getModuleInvoice>>, TError = ErrorType<void>>(module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',
+    invoiceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoice>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetModuleInvoiceQueryKey(module,invoiceId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getModuleInvoice>>> = ({ signal }) => getModuleInvoice(module,invoiceId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: module !== null && module !== undefined && invoiceId !== null && invoiceId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoice>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetModuleInvoiceQueryResult = NonNullable<Awaited<ReturnType<typeof getModuleInvoice>>>
+export type GetModuleInvoiceQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read a customer invoice in an allowed payment or credit workflow
+ */
+
+export function useGetModuleInvoice<TData = Awaited<ReturnType<typeof getModuleInvoice>>, TError = ErrorType<void>>(
+ module: 'dashboard' | 'inventory' | 'invoices' | 'credit-notes' | 'payments' | 'customers' | 'products' | 'warehouses' | 'returns' | 'writeoffs' | 'promotions' | 'reports',
+    invoiceId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getModuleInvoice>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetModuleInvoiceQueryOptions(module,invoiceId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getHealthCheckUrl = () => {
 
 

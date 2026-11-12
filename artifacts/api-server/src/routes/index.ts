@@ -16,11 +16,15 @@ import writeoffsRouter from "./writeoffs";
 import promotionsRouter from "./promotions";
 import storageRouter from "./storage";
 import { requireAuth } from "../middlewares/auth";
+import { requireModuleAccess } from "../middlewares/moduleAccess";
+import moduleLookupsRouter from "./moduleLookups";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(requireAuth);
+router.use(requireModuleAccess);
+router.use(moduleLookupsRouter);
 router.use(tenantRouter);
 router.use(dashboardRouter);
 router.use(reportsRouter);

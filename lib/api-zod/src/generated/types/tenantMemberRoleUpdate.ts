@@ -6,7 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TenantAssignableRole } from './tenantAssignableRole';
+import type { WorkspaceModuleAccess } from './workspaceModuleAccess';
 
 export interface TenantMemberRoleUpdate {
   role: TenantAssignableRole;
+  moduleAccess?: WorkspaceModuleAccess;
 }

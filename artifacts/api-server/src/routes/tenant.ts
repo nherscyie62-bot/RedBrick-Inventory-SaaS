@@ -39,7 +39,8 @@ import {
   canChangeWorkspaceMemberRole,
   canManageWorkspaceSettings,
   normalizeWorkspaceRole,
-  permissionsForWorkspaceRole,
+  effectivePermissions,
+  modulesForProfile,
   type AssignableWorkspaceRole,
 } from "../lib/workspacePermissions";
 
@@ -82,6 +83,10 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
         email: res.locals.identityEmail ?? profile[0].email,
         role: res.locals.identityRole ?? profile[0].role,
         permissions: res.locals.identityPermissions ?? profile[0].permissions,
+        moduleAccess: modulesForProfile(
+          res.locals.identityRole ?? profile[0].role,
+          res.locals.identityPermissions ?? profile[0].permissions,
+        ),
       },
     }),
   );
@@ -119,6 +124,15 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
   const actorEmail = String(res.locals.identityEmail ?? "");
   const actorRole = String(res.locals.identityRole ?? "");
   const role = (parsed.data.role ?? "Workspace Member") as AssignableWorkspaceRole;
+  if (parsed.data.moduleAccess && new Set(parsed.data.moduleAccess).size !== parsed.data.moduleAccess.length) {
+    res.status(400).json({ error: "Each module must appear only once" }); return;
+  }
+  if (actorRole !== "Tenant Owner" && parsed.data.moduleAccess !== undefined) {
+    res.status(403).json({ error: "Only the workspace owner can configure module access" }); return;
+  }
+  const moduleAccess = actorRole === "Tenant Owner"
+    ? parsed.data.moduleAccess ?? []
+    : modulesForProfile(actorRole, res.locals.identityPermissions ?? []);
   if (!canInviteWorkspaceAccount(actorRole, role, actorEmail, email)) {
     const isSelfInvite = email === actorEmail.trim().toLowerCase();
     const error = isSelfInvite
@@ -159,8 +173,11 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     res.status(409).json({ error: "The workspace owner already has access" });
     return;
   }
-  if (existingProfile?.authProviderId && existingMembership?.accessStatus !== "revoked") {
-    res.status(409).json({ error: "This account already has workspace access. Ask them to select Check access again." });
+  if (existingProfile && (
+    existingMembership?.accessStatus === "active" || existingMembership?.accessStatus === "pending"
+    || (existingProfile.authProviderId && existingMembership?.accessStatus !== "revoked")
+  )) {
+    res.status(409).json({ error: "This account already has workspace access. The owner can edit their role and modules under Existing teammates." });
     return;
   }
 
@@ -190,7 +207,7 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
               .set({
                 authProviderId,
                 role: requestedRole,
-                permissions: permissionsForWorkspaceRole(requestedRole),
+                permissions: effectivePermissions(requestedRole, [], moduleAccess),
               })
               .where(and(
                 eq(profilesTable.id, existingProfile.id),
@@ -207,7 +224,7 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
                 name: email.split("@")[0] || "Workspace member",
                 email,
                 role: requestedRole,
-                permissions: permissionsForWorkspaceRole(requestedRole),
+                permissions: effectivePermissions(requestedRole, [], moduleAccess),
               })
               .onConflictDoNothing()
               .returning({ id: profilesTable.id });
@@ -239,6 +256,18 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
             .set({ accessStatus })
             .where(eq(tenantMembershipsTable.id, membership.id));
         }
+        await tx.insert(auditLogsTable).values({
+          tenantId: MALO_TENANT_ID,
+          actorId: res.locals.profileId,
+          action: "workspace_member.access_granted",
+          entityType: "profile",
+          entityId: profileId,
+          beforeValue: existingProfile ? {
+            role: existingProfile.role,
+            moduleAccess: modulesForProfile(existingProfile.role, existingProfile.permissions),
+          } : null,
+          afterValue: { role: requestedRole, moduleAccess, accessStatus },
+        });
         return profileId;
       }),
     });
@@ -267,6 +296,7 @@ router.get("/tenant/members", async (_req, res): Promise<void> => {
       name: profilesTable.name,
       email: profilesTable.email,
       role: profilesTable.role,
+      permissions: profilesTable.permissions,
       accessStatus: tenantMembershipsTable.accessStatus,
     })
     .from(profilesTable)
@@ -283,6 +313,7 @@ router.get("/tenant/members", async (_req, res): Promise<void> => {
     name: row.name,
     email: row.email,
     role: normalizeWorkspaceRole(row.role),
+    moduleAccess: modulesForProfile(row.role, row.permissions),
     status: row.accessStatus === "pending" ? "pending" : "active",
   }))));
 });
@@ -300,6 +331,9 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
     res.status(400).json({ error: "Choose a valid workspace member and role" });
     return;
   }
+  if (body.data.moduleAccess && new Set(body.data.moduleAccess).size !== body.data.moduleAccess.length) {
+    res.status(400).json({ error: "Each module must appear only once" }); return;
+  }
 
   if (!canChangeWorkspaceMemberRole(actorRole, body.data.role)) {
     res.status(403).json({ error: "The workspace owner role cannot be assigned to a teammate" });
@@ -313,6 +347,7 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
         name: profilesTable.name,
         email: profilesTable.email,
         role: profilesTable.role,
+        permissions: profilesTable.permissions,
         accessStatus: tenantMembershipsTable.accessStatus,
       })
       .from(profilesTable)
@@ -331,12 +366,15 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
     }
 
     const nextRole = body.data.role;
-    if (target.role !== nextRole) {
+    const previousModules = modulesForProfile(target.role, target.permissions);
+    const nextPermissions = effectivePermissions(nextRole, target.permissions, body.data.moduleAccess);
+    const nextModules = modulesForProfile(nextRole, nextPermissions);
+    if (target.role !== nextRole || JSON.stringify(previousModules) !== JSON.stringify(nextModules)) {
       const [updated] = await tx
         .update(profilesTable)
         .set({
           role: nextRole,
-          permissions: permissionsForWorkspaceRole(nextRole),
+          permissions: nextPermissions,
           updatedAt: new Date(),
         })
         .where(and(eq(profilesTable.id, target.id), ne(profilesTable.role, "Tenant Owner")))
@@ -347,11 +385,11 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
       await tx.insert(auditLogsTable).values({
         tenantId: MALO_TENANT_ID,
         actorId: res.locals.profileId as string | undefined,
-        action: "workspace_member.role_changed",
+        action: target.role !== nextRole ? "workspace_member.role_changed" : "workspace_member.modules_changed",
         entityType: "profile",
         entityId: target.id,
-        beforeValue: { role: target.role },
-        afterValue: { role: nextRole },
+        beforeValue: { role: target.role, moduleAccess: previousModules },
+        afterValue: { role: nextRole, moduleAccess: nextModules },
       });
     }
 
@@ -362,6 +400,7 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
         name: target.name,
         email: target.email,
         role: nextRole,
+        moduleAccess: nextModules,
         status: target.accessStatus === "pending" ? "pending" as const : "active" as const,
       },
     };

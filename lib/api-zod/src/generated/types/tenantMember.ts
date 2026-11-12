@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TenantMemberStatus } from './tenantMemberStatus';
+import type { WorkspaceModuleAccess } from './workspaceModuleAccess';
 import type { WorkspaceRole } from './workspaceRole';
 
 export interface TenantMember {
@@ -13,5 +14,6 @@ export interface TenantMember {
   name: string;
   email: string;
   role: WorkspaceRole;
+  moduleAccess: WorkspaceModuleAccess;
   status: TenantMemberStatus;
 }

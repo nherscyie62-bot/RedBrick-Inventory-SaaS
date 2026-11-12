@@ -9,6 +9,168 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Read-only customer data needed by an allowed workflow
+ */
+export const GetModuleCustomersParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])
+})
+
+export const GetModuleCustomersResponseItem = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "outstandingBalance": zod.number(),
+  "status": zod.enum(['active', 'inactive']),
+  "createdAt": zod.coerce.date()
+})
+export const GetModuleCustomersResponse = zod.array(GetModuleCustomersResponseItem)
+
+
+/**
+ * @summary Read-only product data needed by an allowed workflow
+ */
+export const GetModuleProductsParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])
+})
+
+export const GetModuleProductsResponseItem = zod.object({
+  "id": zod.string(),
+  "sku": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "unit": zod.string(),
+  "sellingPrice": zod.number(),
+  "stockOnHand": zod.number(),
+  "reorderLevel": zod.number(),
+  "status": zod.enum(['active', 'inactive'])
+})
+export const GetModuleProductsResponse = zod.array(GetModuleProductsResponseItem)
+
+
+/**
+ * @summary Read-only warehouses needed by an allowed workflow
+ */
+export const GetModuleWarehousesParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])
+})
+
+export const GetModuleWarehousesResponseItem = zod.object({
+  "id": zod.string(),
+  "code": zod.string(),
+  "name": zod.string(),
+  "location": zod.string(),
+  "supervisor": zod.string(),
+  "stockValue": zod.number(),
+  "active": zod.boolean(),
+  "isDefault": zod.boolean()
+})
+export const GetModuleWarehousesResponse = zod.array(GetModuleWarehousesResponseItem)
+
+
+/**
+ * @summary Read-only invoices needed for payments and credits
+ */
+export const GetModuleInvoicesParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])
+})
+
+export const GetModuleInvoicesResponseItem = zod.object({
+  "taxInclusive": zod.boolean().optional().describe('Whether line prices and the discounted total include Ghana 2026 standard taxes. Component amounts are internal-only.'),
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+export const GetModuleInvoicesResponse = zod.array(GetModuleInvoicesResponseItem)
+
+
+/**
+ * @summary Read-only stock balances needed by an allowed workflow
+ */
+export const GetModuleBalancesParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])
+})
+
+export const GetModuleBalancesResponseItem = zod.object({
+  "productId": zod.string().uuid(),
+  "productName": zod.string(),
+  "productSku": zod.string(),
+  "productUnit": zod.string(),
+  "warehouseId": zod.string().uuid(),
+  "warehouseName": zod.string(),
+  "quantity": zod.number(),
+  "averageCost": zod.number()
+})
+export const GetModuleBalancesResponse = zod.array(GetModuleBalancesResponseItem)
+
+
+/**
+ * @summary Read a customer invoice in an allowed payment or credit workflow
+ */
+export const GetModuleInvoiceParams = zod.object({
+  "module": zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports']),
+  "invoiceId": zod.coerce.string().uuid()
+})
+
+export const GetModuleInvoiceResponse = zod.object({
+  "taxInclusive": zod.boolean().optional().describe('Whether line prices and the discounted total include Ghana 2026 standard taxes. Component amounts are internal-only.'),
+  "id": zod.string(),
+  "number": zod.string(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "warehouseId": zod.string(),
+  "warehouseName": zod.string(),
+  "status": zod.enum(['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled']),
+  "issueDate": zod.coerce.date(),
+  "dueDate": zod.coerce.date(),
+  "subtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "taxAmount": zod.number(),
+  "total": zod.number(),
+  "amountPaid": zod.number(),
+  "creditedAmount": zod.number(),
+  "outstandingAmount": zod.number(),
+  "notes": zod.string(),
+  "lines": zod.array(zod.object({
+  "id": zod.string(),
+  "productId": zod.string(),
+  "productName": zod.string(),
+  "description": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "lineTotal": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -19,6 +181,10 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Get the active tenant context
  */
+export const getTenantContextResponseCurrentUserModuleAccessMax = 12;
+
+
+
 export const GetTenantContextResponse = zod.object({
   "id": zod.string(),
   "legalName": zod.string(),
@@ -34,7 +200,8 @@ export const GetTenantContextResponse = zod.object({
   "name": zod.string(),
   "email": zod.string(),
   "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
-  "permissions": zod.array(zod.string())
+  "permissions": zod.array(zod.string()),
+  "moduleAccess": zod.array(zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])).max(getTenantContextResponseCurrentUserModuleAccessMax)
 })
 })
 
@@ -42,9 +209,14 @@ export const GetTenantContextResponse = zod.object({
 /**
  * @summary Invite a user to the workspace
  */
+export const createTenantInvitationBodyModuleAccessMax = 12;
+
+
+
 export const CreateTenantInvitationBody = zod.object({
   "email": zod.string().email(),
   "role": zod.enum(['Workspace Admin', 'Workspace Member']).optional(),
+  "moduleAccess": zod.array(zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])).max(createTenantInvitationBodyModuleAccessMax).optional(),
   "redirectUrl": zod.string().url()
 })
 
@@ -59,11 +231,16 @@ export const CreateTenantInvitationResponse = zod.object({
 /**
  * @summary List workspace member access
  */
+export const listTenantMembersResponseModuleAccessMax = 12;
+
+
+
 export const ListTenantMembersResponseItem = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
   "email": zod.string().email(),
   "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
+  "moduleAccess": zod.array(zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])).max(listTenantMembersResponseModuleAccessMax),
   "status": zod.enum(['active', 'pending'])
 })
 export const ListTenantMembersResponse = zod.array(ListTenantMembersResponseItem)
@@ -76,15 +253,25 @@ export const UpdateTenantMemberRoleParams = zod.object({
   "profileId": zod.coerce.string().uuid()
 })
 
+export const updateTenantMemberRoleBodyModuleAccessMax = 12;
+
+
+
 export const UpdateTenantMemberRoleBody = zod.object({
-  "role": zod.enum(['Workspace Admin', 'Workspace Member'])
+  "role": zod.enum(['Workspace Admin', 'Workspace Member']),
+  "moduleAccess": zod.array(zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])).max(updateTenantMemberRoleBodyModuleAccessMax).optional()
 })
+
+export const updateTenantMemberRoleResponseModuleAccessMax = 12;
+
+
 
 export const UpdateTenantMemberRoleResponse = zod.object({
   "id": zod.string().uuid(),
   "name": zod.string(),
   "email": zod.string().email(),
   "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
+  "moduleAccess": zod.array(zod.enum(['dashboard', 'inventory', 'invoices', 'credit-notes', 'payments', 'customers', 'products', 'warehouses', 'returns', 'writeoffs', 'promotions', 'reports'])).max(updateTenantMemberRoleResponseModuleAccessMax),
   "status": zod.enum(['active', 'pending'])
 })
 

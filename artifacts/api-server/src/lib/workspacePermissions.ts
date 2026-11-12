@@ -12,6 +12,37 @@ export const assignableWorkspaceRoles = [
 export type WorkspaceRole = (typeof workspaceRoles)[number];
 export type AssignableWorkspaceRole = (typeof assignableWorkspaceRoles)[number];
 
+export const workspaceModules = [
+  "dashboard", "inventory", "invoices", "credit-notes", "payments", "customers",
+  "products", "warehouses", "returns", "writeoffs", "promotions", "reports",
+] as const;
+export type WorkspaceModule = (typeof workspaceModules)[number];
+const moduleMarker = "modules.configured";
+
+export function isWorkspaceModule(value: string): value is WorkspaceModule {
+  return workspaceModules.includes(value as WorkspaceModule);
+}
+
+// An explicit marker distinguishes no access from old profiles, whose existing
+// operational access is preserved until the owner configures an allowlist.
+export function modulesForProfile(role: string, permissions: readonly string[]): WorkspaceModule[] {
+  if (role === "Tenant Owner" || !permissions.includes(moduleMarker)) return [...workspaceModules];
+  return workspaceModules.filter((key) => permissions.includes(`module.${key}`));
+}
+
+export function effectivePermissions(role: string, saved: readonly string[], modules?: readonly WorkspaceModule[]): string[] {
+  const grants = modules ?? modulesForProfile(role, saved);
+  return [
+    ...permissionsForWorkspaceRole(role),
+    moduleMarker,
+    ...workspaceModules.filter((key) => grants.includes(key)).map((key) => `module.${key}`),
+  ];
+}
+
+export function hasModuleAccess(role: string, permissions: readonly string[], module: WorkspaceModule): boolean {
+  return workspaceRoles.includes(role as WorkspaceRole) && modulesForProfile(role, permissions).includes(module);
+}
+
 const ownerPermissions = [
   "dashboard.view",
   "customers.view",

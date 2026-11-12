@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useWorkflowBalances, useWorkflowProducts, useWorkflowWarehouses } from '../hooks/useWorkflowLookups';
 import {
   AlertCircle, ArrowDownLeft, BadgeCheck, Boxes, FileText, ImagePlus, LoaderCircle, Plus, RotateCcw, ShieldAlert,
   Store, Trash2, Undo2, Upload, X,
@@ -9,8 +10,8 @@ import {
   getListDefectiveStockQueryKey, getListInventoryBalancesQueryKey, getListProductsQueryKey, getListPromotionsQueryKey,
   getListWarehousesQueryKey, getListWriteoffsQueryKey, useApproveWriteoff, useCompleteUpload,
   useCreateCustomerReturn, useCreatePromotion, useCreateWriteoff, useGetReturnableInvoices,
-  useGetStoredObject, useListCustomerReturns, useListDefectiveStock, useListInventoryBalances, useListProducts,
-  useListPromotions, useListWarehouses, useListWriteoffs, useRejectWriteoff,
+  useGetStoredObject, useListCustomerReturns, useListDefectiveStock,
+  useListPromotions, useListWriteoffs, useRejectWriteoff,
   useRequestUploadUrl, useReversePromotion, useReverseWriteoff,
   type CustomerReturnInput, type PromotionInput, type WriteoffInput,
 } from '@workspace/api-client-react';
@@ -119,10 +120,10 @@ function StoredDocument({ objectPath, fileName }: { objectPath: string; fileName
 export function WriteoffsPage() {
   const qc = useQueryClient();
   const list = useListWriteoffs({ query: { queryKey: getListWriteoffsQueryKey() } });
-  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
-  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const warehouses = useWorkflowWarehouses();
+  const products = useWorkflowProducts();
   const defective = useListDefectiveStock({ query: { queryKey: getListDefectiveStockQueryKey() } });
-  const balances = useListInventoryBalances({ query: { queryKey: getListInventoryBalancesQueryKey() } });
+  const balances = useWorkflowBalances();
   const create = useCreateWriteoff();
   const reqUpload = useRequestUploadUrl();
   const completeUpload = useCompleteUpload();
@@ -248,9 +249,9 @@ export function WriteoffsPage() {
 export function PromotionsPage() {
   const qc = useQueryClient();
   const list = useListPromotions({ query: { queryKey: getListPromotionsQueryKey() } });
-  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
-  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
-  const balances = useListInventoryBalances({ query: { queryKey: getListInventoryBalancesQueryKey() } });
+  const products = useWorkflowProducts();
+  const warehouses = useWorkflowWarehouses();
+  const balances = useWorkflowBalances();
   const create = useCreatePromotion();
   const reverse = useReversePromotion();
   const [open, setOpen] = useState(false);

@@ -13,6 +13,7 @@ import { getClerkUser } from "../lib/clerk";
 import {
   normalizeWorkspaceRole,
   permissionsForWorkspaceRole,
+  effectivePermissions,
 } from "../lib/workspacePermissions";
 
 type ProfileSummary = {
@@ -61,7 +62,7 @@ async function ensureTenantMembership(
   }
 }
 
-async function resolveProfile(
+export async function resolveProfile(
   user: Awaited<ReturnType<typeof getClerkUser>>,
   email: string,
   configuredOwner: boolean,
@@ -103,8 +104,7 @@ async function resolveProfile(
         .set({
           email,
           name,
-          role,
-          permissions: permissionsForWorkspaceRole(role),
+          ...(configuredOwner ? { role } : {}),
         })
         .where(eq(profilesTable.id, byAuthId.profileId))
         .returning({
@@ -148,8 +148,7 @@ async function resolveProfile(
             authProviderId: user.id,
             email,
             name,
-            role,
-            permissions: permissionsForWorkspaceRole(role),
+            ...(configuredOwner ? { role } : {}),
           })
           .where(eq(profilesTable.id, byEmail.profileId))
           .returning({
@@ -186,7 +185,8 @@ async function resolveProfile(
 
     if (!profile) return null;
     await ensureTenantMembership(profile.profileId, tx);
-    return profile;
+    const currentRole = normalizeWorkspaceRole(profile.role);
+    return { ...profile, role: currentRole, permissions: effectivePermissions(currentRole, profile.permissions) };
   });
 }
 
@@ -246,5 +246,6 @@ export async function requireAuth(
   res.locals.identityEmail = profile.email;
   res.locals.identityRole = profile.role;
   res.locals.identityPermissions = profile.permissions;
+  res.setHeader("Cache-Control", "private, no-store");
   next();
 }

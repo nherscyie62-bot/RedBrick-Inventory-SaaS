@@ -1,11 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ButtonHTMLAttributes, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react';
 import { ClerkProvider, SignIn, SignUp, useUser } from '@clerk/react';
 import { shadcn } from '@clerk/themes';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useMaloAuth } from '@/auth/AuthProvider';
 import { ClerkLoadStatus } from '@/auth/ClerkLoadStatus';
 import { AppLoadingScreen } from '@/components/AppLoadingScreen';
 import { WorkspaceAccessGate } from '@/auth/WorkspaceAccessGate';
+import { ModulePageGate } from '@/auth/ModulePageGate';
+import { canOpenPage, canUseModule } from '@/auth/module-access';
+import { useWorkflowCustomers, useWorkflowProducts, useWorkflowWarehouses } from '@/hooks/useWorkflowLookups';
+import { ModuleAccessPicker } from '@/components/ModuleAccessPicker';
+import type { WorkspaceModule } from '@workspace/api-client-react';
 import { getClerkPublishableKey } from '@/auth/clerk-config';
 import { WorkspaceMemberRolesPanel } from '@/components/WorkspaceMemberRolesPanel';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
@@ -67,6 +72,7 @@ import {
   getListInvoicesQueryKey,
   getListPaymentsQueryKey,
   getListProductsQueryKey,
+  getListTenantMembersQueryKey,
   getListWarehousesQueryKey,
   useCreateInventoryMovement,
   useCreateTenantInvitation,
@@ -122,6 +128,12 @@ const ReturnsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) =>
 const WriteoffsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.WriteoffsPage })));
 
 const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ predicate: (query) =>
+        String(query.queryKey[0]).includes('/module-lookups/') });
+    },
+  }),
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
@@ -346,39 +358,45 @@ function AppShell({ children }: { children: ReactNode }) {
   const [viewCreditNote, setViewCreditNote] = useState<CreditNote | null>(null);
   const [viewPayment, setViewPayment] = useState<Payment | null>(null);
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const accessUser = tenant.data?.currentUser;
+  useEffect(() => {
+    if (!canUseModule(accessUser, 'invoices')) setViewInvoiceId(null);
+    if (!canUseModule(accessUser, 'credit-notes')) setViewCreditNote(null);
+    if (!canUseModule(accessUser, 'payments')) setViewPayment(null);
+  }, [accessUser]);
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), retry: false } });
   const searchEnabled = globalSearch.trim().length >= 2;
   const searchCustomers = useListCustomers({
-    query: { queryKey: getListCustomersQueryKey(), enabled: searchEnabled },
+    query: { queryKey: getListCustomersQueryKey(), enabled: searchEnabled && canUseModule(accessUser, 'customers') },
   });
   const searchInvoices = useListInvoices({
-    query: { queryKey: getListInvoicesQueryKey(), enabled: searchEnabled },
+    query: { queryKey: getListInvoicesQueryKey(), enabled: searchEnabled && canUseModule(accessUser, 'invoices') },
   });
   const searchCreditNotes = useListCreditNotes(undefined, {
-    query: { queryKey: getListCreditNotesQueryKey(undefined), enabled: searchEnabled },
+    query: { queryKey: getListCreditNotesQueryKey(undefined), enabled: searchEnabled && canUseModule(accessUser, 'credit-notes') },
   });
   const searchPayments = useListPayments(undefined, {
-    query: { queryKey: getListPaymentsQueryKey(undefined), enabled: searchEnabled },
+    query: { queryKey: getListPaymentsQueryKey(undefined), enabled: searchEnabled && canUseModule(accessUser, 'payments') },
   });
   const searchTerm = globalSearch.trim().toLocaleLowerCase();
   const searchResults = useMemo(() => {
     if (searchTerm.length < 2) return [];
     const includes = (value: string | null | undefined) => (value ?? '').toLocaleLowerCase().includes(searchTerm);
     return [
-      ...(searchCustomers.data ?? []).filter((item) =>
+      ...(canUseModule(accessUser, 'customers') ? searchCustomers.data ?? [] : []).filter((item) =>
         [item.code, item.name, item.email, item.phone].some(includes),
       ).slice(0, 3).map((customer) => ({ type: 'customer' as const, customer })),
-      ...(searchInvoices.data ?? []).filter((item) =>
+      ...(canUseModule(accessUser, 'invoices') ? searchInvoices.data ?? [] : []).filter((item) =>
         [item.number, item.customerName, item.warehouseName].some(includes),
       ).slice(0, 4).map((invoice) => ({ type: 'invoice' as const, invoice })),
-      ...(searchCreditNotes.data ?? []).filter((item) =>
+      ...(canUseModule(accessUser, 'credit-notes') ? searchCreditNotes.data ?? [] : []).filter((item) =>
         [item.number, item.customerName, item.reason].some(includes),
       ).slice(0, 4).map((creditNote) => ({ type: 'credit-note' as const, creditNote })),
-      ...(searchPayments.data ?? []).filter((item) =>
+      ...(canUseModule(accessUser, 'payments') ? searchPayments.data ?? [] : []).filter((item) =>
         [item.number, item.customerName, item.reference].some(includes),
       ).slice(0, 4).map((payment) => ({ type: 'payment' as const, payment })),
     ];
-  }, [searchTerm, searchCustomers.data, searchInvoices.data, searchCreditNotes.data, searchPayments.data]);
+  }, [searchTerm, searchCustomers.data, searchInvoices.data, searchCreditNotes.data, searchPayments.data, accessUser]);
   const searchLoading = searchCustomers.isFetching || searchInvoices.isFetching || searchCreditNotes.isFetching || searchPayments.isFetching;
   const searchFailed = searchCustomers.isError || searchInvoices.isError || searchCreditNotes.isError || searchPayments.isError;
   const closeGlobalSearch = () => {
@@ -388,7 +406,7 @@ function AppShell({ children }: { children: ReactNode }) {
   const openGlobalResult = (result: (typeof searchResults)[number]) => {
     closeGlobalSearch();
     if (result.type === 'customer') {
-      setLocation(`/payments?customerId=${encodeURIComponent(result.customer.id)}`);
+      setLocation(canUseModule(accessUser, 'payments') ? `/payments?customerId=${encodeURIComponent(result.customer.id)}` : '/customers');
     } else if (result.type === 'invoice') {
       setViewInvoiceId(result.invoice.id);
     } else if (result.type === 'credit-note') {
@@ -418,11 +436,11 @@ function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className="flex-1 space-y-6 overflow-y-auto" aria-label="Primary navigation">
-          {navGroups.map((group) => (
+          {navGroups.filter((group) => group.items.some((item) => canOpenPage(accessUser, item.href))).map((group) => (
             <div key={group.label}>
               <div className="mb-2 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/35">{group.label}</div>
               <div className="space-y-0.5">
-                {group.items.map((item) => {
+                {group.items.filter((item) => canOpenPage(accessUser, item.href)).map((item) => {
                   const active = location === item.href;
                   const Icon = item.icon;
                   return (
@@ -441,12 +459,12 @@ function AppShell({ children }: { children: ReactNode }) {
               </div>
             </div>
           ))}
-          <div>
+          {canUseModule(accessUser, 'reports') && <div>
             <div className="mb-2 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/35">Insights</div>
             <Link href="/reports" onClick={closeMobile} data-testid="link-nav-reports" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold transition-colors ${location === '/reports' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/65 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
               <BarChart3 className="h-4 w-4" /> Reports
             </Link>
-          </div>
+          </div>}
         </nav>
         <div className="mt-5 space-y-1 border-t border-sidebar-border pt-4">
           {(context?.currentUser.role === 'Tenant Owner' || context?.currentUser.role === 'Workspace Admin') && (
@@ -593,7 +611,7 @@ function dashboardDateRange(preset: DashboardDatePreset, now = new Date()) {
 function DashboardPage() {
   const summary = useGetDashboardSummary({ query: { queryKey: getGetDashboardSummaryQueryKey() } });
   const activity = useGetDashboardActivity({ query: { queryKey: getGetDashboardActivityQueryKey() } });
-  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const products = useWorkflowProducts();
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const { user: authUser } = useMaloAuth();
   const queryClient = useQueryClient();
@@ -760,8 +778,22 @@ function InvoiceDuePanel({ invoices, currency }: { invoices: { id: string; title
 }
 
 function QuickActions() {
+  const tenant = useGetTenantContext();
   const actions = [{ href: '/invoices', label: 'New Invoice', icon: FileText, primary: true }, { href: '/customers', label: 'Add Customer', icon: Users }, { href: '/products', label: 'Add Product', icon: Package }, { href: '/payments', label: 'Record Payment', icon: CreditCard }];
-  return <DashboardPanel title="Quick Actions" className="xl:col-start-2 xl:row-start-2"><div className="grid grid-cols-2 gap-2 p-3">{actions.map(({ href, label, icon: Icon, primary }) => <Link key={href} href={href} className={`flex min-h-[62px] flex-col items-center justify-center gap-2 rounded-lg border text-center text-[10px] font-bold transition-colors ${primary ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-card text-foreground hover:bg-muted'}`} data-testid={`quick-action-${label.toLowerCase().replace(/\s+/g, '-')}`}><Icon className="h-4 w-4" />{label}</Link>)}</div><div className="mx-3 mb-3 overflow-hidden rounded-lg border border-primary/15 bg-primary/5 p-3"><div className="flex items-center gap-2 text-[10px] font-bold text-primary"><Boxes className="h-4 w-4" /> Keep your stock in check</div><p className="mt-1 text-[9px] leading-4 text-muted-foreground">Review low stock items before they interrupt sales.</p><Link href="/inventory" className="mt-2 inline-flex items-center gap-1 text-[9px] font-bold text-primary">View stock <ChevronRight className="h-3 w-3" /></Link></div></DashboardPanel>;
+  const allowed = actions.filter((action) => canOpenPage(tenant.data?.currentUser, action.href));
+  return <DashboardPanel title="Quick Actions" className="xl:col-start-2 xl:row-start-2">
+    <div className="grid grid-cols-2 gap-2 p-3">{allowed.map(({ href, label, icon: Icon, primary }) =>
+      <Link key={href} href={href} className={`flex min-h-[62px] flex-col items-center justify-center gap-2 rounded-lg border text-center text-[10px] font-bold transition-colors ${primary ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90' : 'border-border bg-card text-foreground hover:bg-muted'}`} data-testid={`quick-action-${label.toLowerCase().replace(/\s+/g, '-')}`}>
+        <Icon className="h-4 w-4" />{label}
+      </Link>)}
+      {!allowed.length && <p className="col-span-2 p-3 text-[11px] text-muted-foreground">No operational shortcuts are assigned to your account.</p>}
+    </div>
+    {canUseModule(tenant.data?.currentUser, 'inventory') && <div className="mx-3 mb-3 overflow-hidden rounded-lg border border-primary/15 bg-primary/5 p-3">
+      <div className="flex items-center gap-2 text-[10px] font-bold text-primary"><Boxes className="h-4 w-4" /> Keep your stock in check</div>
+      <p className="mt-1 text-[9px] leading-4 text-muted-foreground">Review low stock items before they interrupt sales.</p>
+      <Link href="/inventory" className="mt-2 inline-flex items-center gap-1 text-[9px] font-bold text-primary">View stock <ChevronRight className="h-3 w-3" /></Link>
+    </div>}
+  </DashboardPanel>;
 }
 
 function Sparkline() {
@@ -1471,8 +1503,8 @@ function InventoryPage() {
   const summary = useGetInventorySummary({ query: { queryKey: getGetInventorySummaryQueryKey() } });
   const balances = useListInventoryBalances({ query: { queryKey: getListInventoryBalancesQueryKey() } });
   const movements = useListInventoryMovements({ query: { queryKey: getListInventoryMovementsQueryKey() } });
-  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
-  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const warehouses = useWorkflowWarehouses();
+  const products = useWorkflowProducts();
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const create = useCreateInventoryMovement();
   const queryClient = useQueryClient();
@@ -1622,9 +1654,9 @@ function InventoryPage() {
 
 function InvoicesPage() {
   const invoices = useListInvoices({ query: { queryKey: getListInvoicesQueryKey() } });
-  const customers = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
-  const warehouses = useListWarehouses({ query: { queryKey: getListWarehousesQueryKey() } });
-  const products = useListProducts({ query: { queryKey: getListProductsQueryKey() } });
+  const customers = useWorkflowCustomers();
+  const warehouses = useWorkflowWarehouses();
+  const products = useWorkflowProducts();
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const create = useCreateInvoice();
   const update = useUpdateInvoiceDraft();
@@ -1924,6 +1956,7 @@ function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'Workspace Admin' | 'Workspace Member'>('Workspace Member');
+  const [moduleAccess, setModuleAccess] = useState<WorkspaceModule[]>([]);
   const [sent, setSent] = useState<{ email: string; status: string; role: string } | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<TenantTeamMember | null>(null);
@@ -1936,6 +1969,7 @@ function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
     if (!removeTarget) return;
     const onSuccess = () => {
       void queryClient.invalidateQueries({ queryKey: getGetTenantTeamQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: getListTenantMembersQueryKey() });
       setRemoved(removeTarget.email);
       setRemoveTarget(null);
     };
@@ -1950,12 +1984,14 @@ function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
     setSent(null);
     const redirectUrl = new URL(`${basePath}/sign-up`, window.location.origin).toString();
     invitation.mutate(
-      { data: { email: email.trim().toLowerCase(), role: isOwner ? role : 'Workspace Member', redirectUrl } },
+      { data: { email: email.trim().toLowerCase(), role: isOwner ? role : 'Workspace Member', ...(isOwner ? { moduleAccess } : {}), redirectUrl } },
       { onSuccess: (result) => {
         setSent({ email: result.email, status: result.status, role: result.role });
         setEmail('');
         setRole('Workspace Member');
+        setModuleAccess([]);
         void queryClient.invalidateQueries({ queryKey: getGetTenantTeamQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListTenantMembersQueryKey() });
       } },
     );
   };
@@ -1967,10 +2003,14 @@ function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Users className="h-4 w-4" /></div>
         <div><h2 className="text-sm font-extrabold">Team access</h2><p className="mt-1 max-w-2xl text-[11px] leading-5 text-muted-foreground">Add a teammate using their verified sign-in email. New accounts receive an invitation; existing accounts receive workspace access without another signup.</p></div>
       </div>
-      <form onSubmit={sendInvite} className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+      <form onSubmit={sendInvite} className="mt-5 space-y-4">
+        <fieldset disabled={invitation.isPending} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full max-w-md"><Field label="Teammate email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>
         {isOwner && <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Workspace role</span><select value={role} onChange={(event) => setRole(event.target.value as 'Workspace Admin' | 'Workspace Member')} className="h-10 min-w-44 rounded-lg border border-input bg-background px-3 text-[13px] text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="select-invitation-role"><option value="Workspace Member">Member</option><option value="Workspace Admin">Admin</option></select></label>}
         <Button type="submit" disabled={invitation.isPending || !email.trim()} data-testid="button-send-team-invitation"><Users className="h-3.5 w-3.5" />{invitation.isPending ? 'Adding…' : 'Add teammate'}</Button>
+        </fieldset>
+        {isOwner ? <ModuleAccessPicker value={moduleAccess} onChange={setModuleAccess} disabled={invitation.isPending} idPrefix="invitation-modules" />
+          : <p className="text-[11px] text-muted-foreground">New Members receive your current operational module access. Only the Owner can customize their modules.</p>}
       </form>
       {sent && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">{sent.status === 'active'
         ? `${sent.role.replace('Workspace ', '')} access enabled for ${sent.email}. They can sign in or select “Check access again”.`
@@ -2061,7 +2101,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function ProtectedShell({ children }: { children: ReactNode }) {
-  return <ProtectedRoute><WorkspaceAccessGate><AppShell>{children}</AppShell></WorkspaceAccessGate></ProtectedRoute>;
+  return <ProtectedRoute><WorkspaceAccessGate><AppShell><ModulePageGate>{children}</ModulePageGate></AppShell></WorkspaceAccessGate></ProtectedRoute>;
 }
 
 function LoginPage() {

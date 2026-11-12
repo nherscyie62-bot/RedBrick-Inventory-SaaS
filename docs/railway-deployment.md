@@ -119,8 +119,46 @@ before retrying an invitation that previously failed because the account
 already existed. No schema migration or account deletion is needed for this fix.
 In **Settings → Existing teammates**, the workspace owner can change an active
 or invited teammate between Admin and Member. Each change updates the database
-role and permission set together and records an audit entry. The owner role is
+role and module access together and records an audit entry. The owner role is
 protected from changes, and Admins cannot promote existing accounts.
+
+### Per-teammate operational modules
+
+The owner can choose **Edit access** under **Settings → Existing teammates**,
+select Admin or Member, then choose from Overview, Inventory, Invoices, Credit
+notes, Payments, Customers, Products, Warehouses, Returns, Write-offs, Marketing,
+and Reports. Review and confirm saves the role and module allowlist together.
+Pending invitations can be edited before first sign-in.
+
+- Existing accounts retain their previous operational access until explicitly
+  configured, preventing an unexpected lockout during rollout.
+- New owner-created invitations start with no modules selected; choose the
+  intended modules before adding the teammate. An empty allowlist is valid.
+- Admins can still invite Members but cannot customize module grants. Those
+  invitations inherit no more operational access than the inviting Admin has.
+  Existing active/pending access must be changed through the owner-only editor,
+  not overwritten by sending another invitation.
+- Module grants allow the workflow's operations and necessary read-only
+  supporting data. For example, Invoices can read customer/product/warehouse
+  lookups without allowing catalogue-management pages or writes. Payment and
+  credit workflows can read customer-facing invoices, never private tax audits.
+- Overview and Reports deliberately provide cross-module aggregate visibility.
+  Do not grant these modules to someone who must not see company-wide totals.
+- Role authority remains separate: Admins retain company-setting edits and
+  Member invitations, even with no operational modules. The Owner retains all
+  modules and exclusive tax-audit access. A module checkbox never grants Admin
+  or Owner authority.
+- The API checks the current database role and grants on every request. Open
+  browser sessions refresh access on navigation/focus and every 30 seconds,
+  clear stale business-query data when access changes, and block disallowed
+  pages, search results, shortcuts and direct API calls.
+- Grants survive sign-in, invitation acceptance, and later role-only changes.
+  Audit records include the actor, previous role/modules and new role/modules.
+
+No schema migration or Clerk configuration change is required for module
+access; it uses the existing database-backed permission storage. Deploy the API
+first, then the frontend so their contracts match. No production grants
+are changed merely by deploying this release.
 
 ## Railway project setup
 

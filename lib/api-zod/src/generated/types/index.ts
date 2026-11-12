@@ -135,6 +135,8 @@ export * from './uploadUrlResponse';
 export * from './warehouse';
 export * from './warehouseInput';
 export * from './warehouseUpdate';
+export * from './workspaceModule';
+export * from './workspaceModuleAccess';
 export * from './workspaceRole';
 export * from './writeoff';
 export * from './writeoffApprovalInput';

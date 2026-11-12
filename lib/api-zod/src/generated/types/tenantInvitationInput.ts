@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TenantAssignableRole } from './tenantAssignableRole';
+import type { WorkspaceModuleAccess } from './workspaceModuleAccess';
 
 export interface TenantInvitationInput {
   email: string;
   role?: TenantAssignableRole;
+  moduleAccess?: WorkspaceModuleAccess;
   redirectUrl: string;
 }

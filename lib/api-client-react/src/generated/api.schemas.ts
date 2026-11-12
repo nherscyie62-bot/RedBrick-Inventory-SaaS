@@ -18,12 +18,36 @@ export const WorkspaceRole = {
   Workspace_Member: 'Workspace Member',
 } as const;
 
+export type WorkspaceModule = typeof WorkspaceModule[keyof typeof WorkspaceModule];
+
+
+export const WorkspaceModule = {
+  dashboard: 'dashboard',
+  inventory: 'inventory',
+  invoices: 'invoices',
+  'credit-notes': 'credit-notes',
+  payments: 'payments',
+  customers: 'customers',
+  products: 'products',
+  warehouses: 'warehouses',
+  returns: 'returns',
+  writeoffs: 'writeoffs',
+  promotions: 'promotions',
+  reports: 'reports',
+} as const;
+
+/**
+ * @maxItems 12
+ */
+export type WorkspaceModuleAccess = WorkspaceModule[];
+
 export interface CurrentUser {
   id: string;
   name: string;
   email: string;
   role: WorkspaceRole;
   permissions: string[];
+  moduleAccess: WorkspaceModuleAccess;
 }
 
 export interface TenantContext {
@@ -51,6 +75,7 @@ export const TenantAssignableRole = {
 export interface TenantInvitationInput {
   email: string;
   role?: TenantAssignableRole;
+  moduleAccess?: WorkspaceModuleAccess;
   redirectUrl: string;
 }
 
@@ -74,11 +99,13 @@ export interface TenantMember {
   name: string;
   email: string;
   role: WorkspaceRole;
+  moduleAccess: WorkspaceModuleAccess;
   status: TenantMemberStatus;
 }
 
 export interface TenantMemberRoleUpdate {
   role: TenantAssignableRole;
+  moduleAccess?: WorkspaceModuleAccess;
 }
 
 export type TenantInvitationRevocationStatus = typeof TenantInvitationRevocationStatus[keyof typeof TenantInvitationRevocationStatus];

@@ -1,17 +1,34 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { getGetTenantContextQueryKey, useGetTenantContext } from "@workspace/api-client-react";
 import { useMaloAuth } from "./AuthProvider";
 import { accessErrorStatus, workspaceAccessProblem } from "./workspace-access";
 import { AppLoadingScreen } from "@/components/AppLoadingScreen";
 
 export function WorkspaceAccessGate({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const previousAccess = useRef<string | undefined>(undefined);
   const { user, signOut } = useMaloAuth();
   const tenant = useGetTenantContext({
     query: {
       queryKey: getGetTenantContextQueryKey(),
+      staleTime: 0,
+      refetchOnMount: "always",
+      refetchOnWindowFocus: true,
+      refetchInterval: 30_000,
       retry: (count, error) => ![401, 403].includes(accessErrorStatus(error) ?? 0) && count < 2,
     },
   });
+  const access = tenant.data ? JSON.stringify([tenant.data.currentUser.role, tenant.data.currentUser.moduleAccess]) : undefined;
+  useEffect(() => {
+    if (!access) return;
+    if (previousAccess.current && previousAccess.current !== access) {
+      const filters = { predicate: (query: { queryKey: readonly unknown[] }) =>
+        JSON.stringify(query.queryKey) !== JSON.stringify(getGetTenantContextQueryKey()) };
+      void queryClient.cancelQueries(filters).then(() => queryClient.resetQueries(filters));
+    }
+    previousAccess.current = access;
+  }, [access, queryClient]);
   if (tenant.isError) {
     const problem = workspaceAccessProblem(tenant.error);
     return (

@@ -52,3 +52,9 @@ The owner can invite Admins or Members. Admins can invite Members and edit compa
 **Why:** the owner explicitly chose team management and company-settings editing for Admins while keeping tax-audit data private and role assignment under Owner control.
 
 **How to apply:** store role assignments in the application database, default new access to Member, let only the Owner assign Admin, and never use Clerk dashboard roles as MALO permissions.
+
+Operational module grants are separate from role authority. A module allows its workflow and supporting read-only lookups, not management rights over the source catalogue. Overview and Reports intentionally expose cross-module information and must be identified as such when granting access.
+
+**Why:** users need to restrict teammates to individual workflows without breaking dependencies such as selecting products on an invoice. Hiding navigation alone is not an authorization boundary.
+
+**How to apply:** enforce module grants in both page navigation and the API; keep team/settings authority role-based and private tax audits Owner-only. Preserve existing operational access during rollout, but make new owner-created invitations explicitly select modules. Role-only changes and sign-in must retain the saved module choices.
