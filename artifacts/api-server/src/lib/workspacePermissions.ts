@@ -70,6 +70,14 @@ export function canAssignWorkspaceRole(
   return actorRole === "Workspace Admin" && targetRole === "Workspace Member";
 }
 
+export function canChangeWorkspaceMemberRole(
+  actorRole: string,
+  targetRole: string,
+): targetRole is AssignableWorkspaceRole {
+  return actorRole === "Tenant Owner"
+    && assignableWorkspaceRoles.includes(targetRole as AssignableWorkspaceRole);
+}
+
 export function canInviteWorkspaceAccount(
   actorRole: string,
   targetRole: string,

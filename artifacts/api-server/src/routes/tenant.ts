@@ -1,14 +1,19 @@
 import { Router, type IRouter } from "express";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import {
   CreateTenantInvitationBody,
   CreateTenantInvitationResponse,
   GetTenantContextResponse,
   GetTenantSettingsResponse,
+  ListTenantMembersResponse,
+  UpdateTenantMemberRoleBody,
+  UpdateTenantMemberRoleParams,
+  UpdateTenantMemberRoleResponse,
   UpdateTenantSettingsBody,
   UpdateTenantSettingsResponse,
 } from "@workspace/api-zod";
 import {
+  auditLogsTable,
   db,
   profilesTable,
   tenantMembershipsTable,
@@ -26,7 +31,9 @@ import { allowedCorsOrigins } from "../lib/cors";
 import { inviteWorkspaceAccount, WorkspaceInvitationError } from "../lib/workspaceInvitation";
 import {
   canInviteWorkspaceAccount,
+  canChangeWorkspaceMemberRole,
   canManageWorkspaceSettings,
+  normalizeWorkspaceRole,
   permissionsForWorkspaceRole,
   type AssignableWorkspaceRole,
 } from "../lib/workspacePermissions";
@@ -220,6 +227,121 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
       error: known ? error.message : "Workspace access could not be saved. Please try again.",
     });
   }
+});
+
+router.get("/tenant/members", async (_req, res): Promise<void> => {
+  if (res.locals.identityRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can view the member role roster" });
+    return;
+  }
+
+  const rows = await db
+    .select({
+      id: profilesTable.id,
+      name: profilesTable.name,
+      email: profilesTable.email,
+      role: profilesTable.role,
+      authProviderId: profilesTable.authProviderId,
+    })
+    .from(profilesTable)
+    .innerJoin(tenantMembershipsTable, eq(tenantMembershipsTable.profileId, profilesTable.id))
+    .where(eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID))
+    .orderBy(asc(profilesTable.name), asc(profilesTable.email));
+
+  const uniqueRows = [...new Map(rows.map((row) => [row.id, row])).values()];
+  res.json(ListTenantMembersResponse.parse(uniqueRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: normalizeWorkspaceRole(row.role),
+    status: row.authProviderId ? "active" : "pending",
+  }))));
+});
+
+router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> => {
+  const actorRole = String(res.locals.identityRole ?? "");
+  if (actorRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can change member roles" });
+    return;
+  }
+
+  const params = UpdateTenantMemberRoleParams.safeParse(req.params);
+  const body = UpdateTenantMemberRoleBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Choose a valid workspace member and role" });
+    return;
+  }
+
+  if (!canChangeWorkspaceMemberRole(actorRole, body.data.role)) {
+    res.status(403).json({ error: "The workspace owner role cannot be assigned to a teammate" });
+    return;
+  }
+
+  const outcome = await db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({
+        id: profilesTable.id,
+        name: profilesTable.name,
+        email: profilesTable.email,
+        role: profilesTable.role,
+        authProviderId: profilesTable.authProviderId,
+      })
+      .from(profilesTable)
+      .innerJoin(tenantMembershipsTable, eq(tenantMembershipsTable.profileId, profilesTable.id))
+      .where(and(
+        eq(profilesTable.id, params.data.profileId),
+        eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+      ))
+      .limit(1)
+      .for("update");
+
+    if (!target) return { kind: "error" as const, status: 404 as const, error: "Workspace member not found" };
+    if (target.role === "Tenant Owner") {
+      return { kind: "error" as const, status: 409 as const, error: "The workspace owner role cannot be changed" };
+    }
+
+    const nextRole = body.data.role;
+    if (target.role !== nextRole) {
+      const [updated] = await tx
+        .update(profilesTable)
+        .set({
+          role: nextRole,
+          permissions: permissionsForWorkspaceRole(nextRole),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(profilesTable.id, target.id), ne(profilesTable.role, "Tenant Owner")))
+        .returning({ id: profilesTable.id });
+
+      if (!updated) return { kind: "error" as const, status: 409 as const, error: "Workspace access changed. Refresh and try again." };
+
+      await tx.insert(auditLogsTable).values({
+        tenantId: MALO_TENANT_ID,
+        actorId: res.locals.profileId as string | undefined,
+        action: "workspace_member.role_changed",
+        entityType: "profile",
+        entityId: target.id,
+        beforeValue: { role: target.role },
+        afterValue: { role: nextRole },
+      });
+    }
+
+    return {
+      kind: "success" as const,
+      member: {
+        id: target.id,
+        name: target.name,
+        email: target.email,
+        role: nextRole,
+        status: target.authProviderId ? "active" as const : "pending" as const,
+      },
+    };
+  });
+
+  if (outcome.kind === "error") {
+    res.status(outcome.status).json({ error: outcome.error });
+    return;
+  }
+  res.json(UpdateTenantMemberRoleResponse.parse(outcome.member));
 });
 
 router.get("/tenant/settings", async (_req, res): Promise<void> => {

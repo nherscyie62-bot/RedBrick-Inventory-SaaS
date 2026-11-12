@@ -70,6 +70,57 @@ paths:
         "403":
           description: The caller cannot assign the requested role
 
+  /tenant/members:
+    get:
+      operationId: listTenantMembers
+      tags: [tenant]
+      summary: List workspace member access
+      responses:
+        "200":
+          description: Workspace members and roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantMember"
+        "403":
+          description: Only the workspace owner can view this roster
+
+  /tenant/members/{profileId}/role:
+    patch:
+      operationId: updateTenantMemberRole
+      tags: [tenant]
+      summary: Change an existing workspace member role
+      parameters:
+        - name: profileId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantMemberRoleUpdate"
+      responses:
+        "200":
+          description: Updated workspace member role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantMember"
+        "400":
+          description: Invalid role
+        "403":
+          description: Only the workspace owner can change member roles
+        "404":
+          description: Workspace member was not found
+        "409":
+          description: The workspace owner role cannot be changed
+
   /tenant/settings:
     get:
       operationId: getTenantSettings
@@ -1088,6 +1139,31 @@ components:
         role:
           $ref: "#/components/schemas/WorkspaceRole"
       required: [id, email, status, role]
+
+    TenantMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/WorkspaceRole"
+        status:
+          type: string
+          enum: [active, pending]
+      required: [id, name, email, role, status]
+
+    TenantMemberRoleUpdate:
+      type: object
+      properties:
+        role:
+          $ref: "#/components/schemas/TenantAssignableRole"
+      required: [role]
 
     WorkspaceRole:
       type: string

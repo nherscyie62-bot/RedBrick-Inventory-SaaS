@@ -57,6 +57,39 @@ export const CreateTenantInvitationResponse = zod.object({
 
 
 /**
+ * @summary List workspace member access
+ */
+export const ListTenantMembersResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
+  "status": zod.enum(['active', 'pending'])
+})
+export const ListTenantMembersResponse = zod.array(ListTenantMembersResponseItem)
+
+
+/**
+ * @summary Change an existing workspace member role
+ */
+export const UpdateTenantMemberRoleParams = zod.object({
+  "profileId": zod.coerce.string().uuid()
+})
+
+export const UpdateTenantMemberRoleBody = zod.object({
+  "role": zod.enum(['Workspace Admin', 'Workspace Member'])
+})
+
+export const UpdateTenantMemberRoleResponse = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
+  "status": zod.enum(['active', 'pending'])
+})
+
+
+/**
  * @summary Get tenant settings
  */
 export const GetTenantSettingsResponse = zod.object({

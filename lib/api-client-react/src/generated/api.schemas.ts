@@ -61,6 +61,26 @@ export interface TenantInvitation {
   role: WorkspaceRole;
 }
 
+export type TenantMemberStatus = typeof TenantMemberStatus[keyof typeof TenantMemberStatus];
+
+
+export const TenantMemberStatus = {
+  active: 'active',
+  pending: 'pending',
+} as const;
+
+export interface TenantMember {
+  id: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  status: TenantMemberStatus;
+}
+
+export interface TenantMemberRoleUpdate {
+  role: TenantAssignableRole;
+}
+
 export interface TenantSettings {
   id: string;
   tenantId: string;

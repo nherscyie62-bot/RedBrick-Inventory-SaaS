@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   canAssignWorkspaceRole,
+  canChangeWorkspaceMemberRole,
   canInviteWorkspaceAccount,
   canManageWorkspaceSettings,
   canManageWorkspaceTeam,
@@ -34,6 +35,14 @@ test("only owners can grant Admin, while Admins may add Members", () => {
   assert.equal(canAssignWorkspaceRole("Workspace Admin", "Workspace Admin"), false);
   assert.equal(canAssignWorkspaceRole("Workspace Member", "Workspace Member"), false);
   assert.equal(canAssignWorkspaceRole("Tenant Owner", "Tenant Owner"), false);
+});
+
+test("only the owner can change existing members to an assignable role", () => {
+  assert.equal(canChangeWorkspaceMemberRole("Tenant Owner", "Workspace Admin"), true);
+  assert.equal(canChangeWorkspaceMemberRole("Tenant Owner", "Workspace Member"), true);
+  assert.equal(canChangeWorkspaceMemberRole("Tenant Owner", "Tenant Owner"), false);
+  assert.equal(canChangeWorkspaceMemberRole("Workspace Admin", "Workspace Member"), false);
+  assert.equal(canChangeWorkspaceMemberRole("Workspace Member", "Workspace Admin"), false);
 });
 
 test("invitation policy blocks self-invites and role escalation", () => {

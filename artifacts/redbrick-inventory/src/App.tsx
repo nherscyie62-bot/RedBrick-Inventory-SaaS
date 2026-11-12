@@ -7,6 +7,7 @@ import { ClerkLoadStatus } from '@/auth/ClerkLoadStatus';
 import { AppLoadingScreen } from '@/components/AppLoadingScreen';
 import { WorkspaceAccessGate } from '@/auth/WorkspaceAccessGate';
 import { getClerkPublishableKey } from '@/auth/clerk-config';
+import { WorkspaceMemberRolesPanel } from '@/components/WorkspaceMemberRolesPanel';
 import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import {
   Activity,
@@ -1897,6 +1898,7 @@ function SettingsPage() {
           {(currentRole === 'Tenant Owner' || currentRole === 'Workspace Admin') && (
             <TeamInvitationPanel isOwner={currentRole === 'Tenant Owner'} />
           )}
+          {currentRole === 'Tenant Owner' && <WorkspaceMemberRolesPanel />}
         </>
       ) : null}
     </div>

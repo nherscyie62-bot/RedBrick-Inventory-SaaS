@@ -117,6 +117,10 @@ The owner email is not a team-membership list: never change `MALO_OWNER_EMAIL`
 to resolve a teammate's access problem. Deploy both API and frontend updates
 before retrying an invitation that previously failed because the account
 already existed. No schema migration or account deletion is needed for this fix.
+In **Settings → Existing teammates**, the workspace owner can change an active
+or invited teammate between Admin and Member. Each change updates the database
+role and permission set together and records an audit entry. The owner role is
+protected from changes, and Admins cannot promote existing accounts.
 
 ## Railway project setup
 

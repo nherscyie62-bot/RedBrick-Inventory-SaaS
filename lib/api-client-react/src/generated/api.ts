@@ -59,6 +59,8 @@ import type {
   TenantContext,
   TenantInvitation,
   TenantInvitationInput,
+  TenantMember,
+  TenantMemberRoleUpdate,
   TenantSettings,
   TenantSettingsUpdate,
   UploadUrlRequest,
@@ -338,6 +340,172 @@ export const useCreateTenantInvitation = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateTenantInvitationMutationOptions(options));
+    }
+
+export const getListTenantMembersUrl = () => {
+
+
+
+
+  return `/api/tenant/members`
+}
+
+/**
+ * @summary List workspace member access
+ */
+export const listTenantMembers = async ( options?: Parameters<typeof customFetch>[1]): Promise<TenantMember[]> => {
+
+  return customFetch<TenantMember[]>(getListTenantMembersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListTenantMembersQueryKey = () => {
+    return [
+    `/api/tenant/members`
+    ] as const;
+    }
+
+
+export const getListTenantMembersQueryOptions = <TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListTenantMembersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listTenantMembers>>> = ({ signal }) => listTenantMembers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListTenantMembersQueryResult = NonNullable<Awaited<ReturnType<typeof listTenantMembers>>>
+export type ListTenantMembersQueryError = ErrorType<void>
+
+
+/**
+ * @summary List workspace member access
+ */
+
+export function useListTenantMembers<TData = Awaited<ReturnType<typeof listTenantMembers>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTenantMembers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListTenantMembersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateTenantMemberRoleUrl = (profileId: string,) => {
+
+
+
+
+  return `/api/tenant/members/${profileId}/role`
+}
+
+/**
+ * @summary Change an existing workspace member role
+ */
+export const updateTenantMemberRole = async (profileId: string,
+    tenantMemberRoleUpdate: TenantMemberRoleUpdate, options?: Parameters<typeof customFetch>[1]): Promise<TenantMember> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TenantMember>(getUpdateTenantMemberRoleUrl(profileId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(tenantMemberRoleUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateTenantMemberRoleMutationKey = () => ['updateTenantMemberRole'] as const;
+
+export const getUpdateTenantMemberRoleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTenantMemberRole>>, TError,UpdateTenantMemberRoleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateTenantMemberRole>>, TError,UpdateTenantMemberRoleMutationVariables, TContext> => {
+
+const mutationKey = getUpdateTenantMemberRoleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateTenantMemberRole>>, UpdateTenantMemberRoleMutationVariables> = (props) => {
+          const {profileId,data} = props ?? {};
+
+          return  updateTenantMemberRole(profileId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateTenantMemberRoleMutationResult = NonNullable<Awaited<ReturnType<typeof updateTenantMemberRole>>>
+    export type UpdateTenantMemberRoleMutationBody = BodyType<TenantMemberRoleUpdate>
+    export type UpdateTenantMemberRoleMutationError = ErrorType<void>
+    export type UpdateTenantMemberRoleMutationVariables = {profileId: string;data: BodyType<TenantMemberRoleUpdate>}
+
+    /**
+ * @summary Change an existing workspace member role
+ */
+export const useUpdateTenantMemberRole = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateTenantMemberRole>>, TError,UpdateTenantMemberRoleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateTenantMemberRole>>,
+        TError,
+        UpdateTenantMemberRoleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateTenantMemberRoleMutationOptions(options));
     }
 
 export const getGetTenantSettingsUrl = () => {
