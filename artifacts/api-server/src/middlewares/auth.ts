@@ -10,21 +10,10 @@ import {
   MALO_TENANT_ID,
 } from "../lib/tenant";
 import { getClerkUser } from "../lib/clerk";
-
-const ownerPermissions = [
-  "dashboard.view",
-  "customers.view",
-  "customers.create",
-  "products.view",
-  "products.create",
-  "warehouses.view",
-  "warehouses.create",
-  "settings.manage",
-];
-
-const memberPermissions = ownerPermissions.filter(
-  (permission) => permission !== "settings.manage",
-);
+import {
+  normalizeWorkspaceRole,
+  permissionsForWorkspaceRole,
+} from "../lib/workspacePermissions";
 
 type ProfileSummary = {
   profileId: string;
@@ -88,16 +77,16 @@ async function resolveProfile(
     let profile: ProfileSummary | undefined;
 
     if (byAuthId) {
-      const shouldBeOwner =
-        configuredOwner || byAuthId.role === "Tenant Owner";
+      const role = configuredOwner || byAuthId.role === "Tenant Owner"
+        ? "Tenant Owner"
+        : normalizeWorkspaceRole(byAuthId.role);
       const [updated] = await tx
         .update(profilesTable)
         .set({
           email,
           name,
-          ...(shouldBeOwner
-            ? { role: "Tenant Owner", permissions: ownerPermissions }
-            : {}),
+          role,
+          permissions: permissionsForWorkspaceRole(role),
         })
         .where(eq(profilesTable.id, byAuthId.profileId))
         .returning({
@@ -122,17 +111,17 @@ async function resolveProfile(
         .limit(1);
 
       if (byEmail) {
-        const shouldBeOwner =
-          configuredOwner || byEmail.role === "Tenant Owner";
+        const role = configuredOwner || byEmail.role === "Tenant Owner"
+          ? "Tenant Owner"
+          : normalizeWorkspaceRole(byEmail.role);
         const [linked] = await tx
           .update(profilesTable)
           .set({
             authProviderId: user.id,
             email,
             name,
-            ...(shouldBeOwner
-              ? { role: "Tenant Owner", permissions: ownerPermissions }
-              : {}),
+            role,
+            permissions: permissionsForWorkspaceRole(role),
           })
           .where(eq(profilesTable.id, byEmail.profileId))
           .returning({
@@ -145,9 +134,7 @@ async function resolveProfile(
         profile = linked;
       } else if (configuredOwner || invitedMember) {
         const role = configuredOwner ? "Tenant Owner" : "Workspace Member";
-        const permissions = configuredOwner
-          ? ownerPermissions
-          : memberPermissions;
+        const permissions = permissionsForWorkspaceRole(role);
         const [created] = await tx
           .insert(profilesTable)
           .values({
@@ -223,16 +210,13 @@ export async function requireAuth(
     return;
   }
 
-  const isWorkspaceOwner =
-    configuredOwner || profile.role === "Tenant Owner";
+  const isWorkspaceOwner = profile.role === "Tenant Owner";
   res.locals.profileId = profile.profileId;
   res.locals.tenantId = MALO_TENANT_ID;
   res.locals.isWorkspaceOwner = isWorkspaceOwner;
   res.locals.identityName = profile.name;
   res.locals.identityEmail = profile.email;
-  res.locals.identityRole = isWorkspaceOwner
-    ? "Tenant Owner"
-    : profile.role;
+  res.locals.identityRole = profile.role;
   res.locals.identityPermissions = profile.permissions;
   next();
 }

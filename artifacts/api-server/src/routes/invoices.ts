@@ -29,6 +29,7 @@ import {
 import { MALO_TENANT_ID } from "../lib/tenant";
 import { inclusiveTax } from "../lib/inclusiveTax";
 import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
+import { canViewTaxAudit } from "../lib/workspacePermissions";
 
 const router: IRouter = Router();
 
@@ -113,7 +114,7 @@ router.get("/invoices/:invoiceId", async (req, res): Promise<void> => {
 
 // Owner-only internal audit data, deliberately separate from customer documents.
 router.get("/invoices/:invoiceId/tax-audit", async (req, res): Promise<void> => {
-  if (res.locals.identityRole !== "Tenant Owner") {
+  if (!canViewTaxAudit(String(res.locals.identityRole ?? ""))) {
     res.status(403).json({ error: "Only the workspace owner can view tax audit records" }); return;
   }
   const parsed = GetInvoiceParams.safeParse(req.params);

@@ -9,11 +9,20 @@ export interface HealthStatus {
   status: string;
 }
 
+export type WorkspaceRole = typeof WorkspaceRole[keyof typeof WorkspaceRole];
+
+
+export const WorkspaceRole = {
+  Tenant_Owner: 'Tenant Owner',
+  Workspace_Admin: 'Workspace Admin',
+  Workspace_Member: 'Workspace Member',
+} as const;
+
 export interface CurrentUser {
   id: string;
   name: string;
   email: string;
-  role: string;
+  role: WorkspaceRole;
   permissions: string[];
 }
 
@@ -31,8 +40,17 @@ export interface TenantContext {
   currentUser: CurrentUser;
 }
 
+export type TenantAssignableRole = typeof TenantAssignableRole[keyof typeof TenantAssignableRole];
+
+
+export const TenantAssignableRole = {
+  Workspace_Admin: 'Workspace Admin',
+  Workspace_Member: 'Workspace Member',
+} as const;
+
 export interface TenantInvitationInput {
   email: string;
+  role?: TenantAssignableRole;
   redirectUrl: string;
 }
 
@@ -40,6 +58,7 @@ export interface TenantInvitation {
   id: string;
   email: string;
   status: string;
+  role: WorkspaceRole;
 }
 
 export interface TenantSettings {

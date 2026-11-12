@@ -67,6 +67,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TenantInvitation"
+        "403":
+          description: The caller cannot assign the requested role
 
   /tenant/settings:
     get:
@@ -1053,7 +1055,7 @@ components:
         email:
           type: string
         role:
-          type: string
+          $ref: "#/components/schemas/WorkspaceRole"
         permissions:
           type: array
           items:
@@ -1066,6 +1068,8 @@ components:
         email:
           type: string
           format: email
+        role:
+          $ref: "#/components/schemas/TenantAssignableRole"
         redirectUrl:
           type: string
           format: uri
@@ -1081,7 +1085,17 @@ components:
           format: email
         status:
           type: string
-      required: [id, email, status]
+        role:
+          $ref: "#/components/schemas/WorkspaceRole"
+      required: [id, email, status, role]
+
+    WorkspaceRole:
+      type: string
+      enum: [Tenant Owner, Workspace Admin, Workspace Member]
+
+    TenantAssignableRole:
+      type: string
+      enum: [Workspace Admin, Workspace Member]
 
     TenantSettings:
       type: object

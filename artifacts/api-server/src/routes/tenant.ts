@@ -24,6 +24,12 @@ import {
 import { getClerkClient } from "../lib/clerk";
 import { allowedCorsOrigins } from "../lib/cors";
 import { inviteWorkspaceAccount, WorkspaceInvitationError } from "../lib/workspaceInvitation";
+import {
+  canInviteWorkspaceAccount,
+  canManageWorkspaceSettings,
+  permissionsForWorkspaceRole,
+  type AssignableWorkspaceRole,
+} from "../lib/workspacePermissions";
 
 const router: IRouter = Router();
 
@@ -70,11 +76,6 @@ router.get("/tenant/context", async (_req, res): Promise<void> => {
 });
 
 router.post("/tenant/invitations", async (req, res): Promise<void> => {
-  if (res.locals.isWorkspaceOwner !== true) {
-    res.status(403).json({ error: "Only the workspace owner can invite users" });
-    return;
-  }
-
   const parsed = CreateTenantInvitationBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -103,6 +104,19 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
   }
 
   const email = parsed.data.email.trim().toLowerCase();
+  const actorEmail = String(res.locals.identityEmail ?? "");
+  const actorRole = String(res.locals.identityRole ?? "");
+  const role = (parsed.data.role ?? "Workspace Member") as AssignableWorkspaceRole;
+  if (!canInviteWorkspaceAccount(actorRole, role, actorEmail, email)) {
+    const isSelfInvite = email === actorEmail.trim().toLowerCase();
+    const error = isSelfInvite
+      ? "You cannot invite your own account"
+      : role === "Workspace Admin" && actorRole !== "Tenant Owner"
+        ? "Only the workspace owner can grant Admin access"
+        : "Only workspace Owners and Admins can add users";
+    res.status(isSelfInvite ? 409 : 403).json({ error });
+    return;
+  }
   if (email === process.env.MALO_OWNER_EMAIL?.trim().toLowerCase()) {
     res.status(409).json({ error: "The workspace owner already has access" });
     return;
@@ -131,7 +145,9 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
   const clerk = getClerkClient();
   try {
     const result = await inviteWorkspaceAccount({
-      isOwner: res.locals.isWorkspaceOwner === true,
+      actorRole,
+      actorEmail,
+      role,
       email,
       createInvitation: () => clerk.invitations.createInvitation({
         emailAddress: email,
@@ -145,11 +161,15 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
       })).data,
       revokeInvitation: (id) => clerk.invitations.revokeInvitation(id),
       onRevokeFailure: (error) => req.log.error({ err: error }, "Could not revoke an invitation after profile setup failed"),
-      saveProfile: (authProviderId) => db.transaction(async (tx) => {
+      saveProfile: (authProviderId, requestedRole) => db.transaction(async (tx) => {
         const [linked] = existingProfile
           ? await tx
               .update(profilesTable)
-              .set({ authProviderId })
+              .set({
+                authProviderId,
+                role: requestedRole,
+                permissions: permissionsForWorkspaceRole(requestedRole),
+              })
               .where(and(
                 eq(profilesTable.id, existingProfile.id),
                 isNull(profilesTable.authProviderId),
@@ -162,16 +182,8 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
                 authProviderId,
                 name: email.split("@")[0] || "Workspace member",
                 email,
-                role: "Workspace Member",
-                permissions: [
-                  "dashboard.view",
-                  "customers.view",
-                  "customers.create",
-                  "products.view",
-                  "products.create",
-                  "warehouses.view",
-                  "warehouses.create",
-                ],
+                role: requestedRole,
+                permissions: permissionsForWorkspaceRole(requestedRole),
               })
               .onConflictDoNothing()
               .returning({ id: profilesTable.id });
@@ -251,6 +263,10 @@ router.get("/tenant/settings", async (_req, res): Promise<void> => {
 });
 
 router.patch("/tenant/settings", async (req, res): Promise<void> => {
+  if (!canManageWorkspaceSettings(String(res.locals.identityRole ?? ""))) {
+    res.status(403).json({ error: "Only the owner and workspace admins can edit settings" });
+    return;
+  }
   const parsed = UpdateTenantSettingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });

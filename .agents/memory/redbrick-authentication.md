@@ -38,3 +38,11 @@ Owner-authorized access for an existing Clerk identity must not depend on creati
 **Why:** production invitations for an existing account were rejected with `form_identifier_exists` before MALO's access setup ran, leaving a person able to sign in but unable to enter the workspace.
 
 **How to apply:** distinguish new-account signup invitations from owner-approved linking of an existing verified primary email. Neither path may trust Clerk administrator metadata as MALO owner authorization.
+
+## Workspace role boundaries
+
+The owner can invite Admins or Members. Admins can invite Members and edit company settings, but cannot grant Admin access. Members retain operational access but cannot invite teammates or edit settings. Private tax-audit data remains Owner-only, and users cannot invite themselves. Settings reads remain available to Members because invoice and receipt views use tenant details; restrict edits rather than those reads.
+
+**Why:** the owner explicitly chose team management and company-settings editing for Admins while keeping tax-audit data private and role assignment under Owner control.
+
+**How to apply:** store role assignments in the application database, default new access to Member, let only the Owner assign Admin, and never use Clerk dashboard roles as MALO permissions.

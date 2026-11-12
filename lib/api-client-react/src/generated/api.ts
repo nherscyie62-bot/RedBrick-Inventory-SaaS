@@ -294,7 +294,7 @@ return customFetch<TenantInvitation>(getCreateTenantInvitationUrl(),
 
 export const getCreateTenantInvitationMutationKey = () => ['createTenantInvitation'] as const;
 
-export const getCreateTenantInvitationMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateTenantInvitationMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTenantInvitation>>, TError,CreateTenantInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createTenantInvitation>>, TError,CreateTenantInvitationMutationVariables, TContext> => {
 
@@ -323,13 +323,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateTenantInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof createTenantInvitation>>>
     export type CreateTenantInvitationMutationBody = BodyType<TenantInvitationInput>
-    export type CreateTenantInvitationMutationError = ErrorType<unknown>
+    export type CreateTenantInvitationMutationError = ErrorType<void>
     export type CreateTenantInvitationMutationVariables = {data: BodyType<TenantInvitationInput>}
 
     /**
  * @summary Invite a user to the workspace
  */
-export const useCreateTenantInvitation = <TError = ErrorType<unknown>,
+export const useCreateTenantInvitation = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTenantInvitation>>, TError,CreateTenantInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createTenantInvitation>>,

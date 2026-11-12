@@ -443,9 +443,11 @@ function AppShell({ children }: { children: ReactNode }) {
           </div>
         </nav>
         <div className="mt-5 space-y-1 border-t border-sidebar-border pt-4">
-          <Link href="/settings" onClick={closeMobile} data-testid="link-nav-settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold ${location === '/settings' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
-            <Settings className="h-4 w-4" /> Settings
-          </Link>
+          {(context?.currentUser.role === 'Tenant Owner' || context?.currentUser.role === 'Workspace Admin') && (
+            <Link href="/settings" onClick={closeMobile} data-testid="link-nav-settings" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[12px] font-semibold ${location === '/settings' ? 'bg-primary text-primary-foreground' : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground'}`}>
+              <Settings className="h-4 w-4" /> Settings
+            </Link>
+          )}
           <button onClick={() => void signOut().then(() => setLocation('/sign-in')).catch(() => setLocation('/sign-in'))} data-testid="button-sign-out" className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground">
             <ArrowUpRight className="h-4 w-4 rotate-180" /> Sign out
           </button>
@@ -1845,14 +1847,27 @@ function InvoicesPage() {
   );
 }
 function SettingsPage() {
-  const settings = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const currentRole = tenant.data?.currentUser.role;
+  const canManageSettings = currentRole === 'Tenant Owner' || currentRole === 'Workspace Admin';
+  const settings = useGetTenantSettings({
+    query: { queryKey: getGetTenantSettingsQueryKey(), enabled: canManageSettings },
+  });
   const update = useUpdateTenantSettings();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Record<string, string | number | boolean> | null>(null);
   const current = form ?? (settings.data ? { tradingName: settings.data.tradingName, address: settings.data.address, phone: settings.data.phone, email: settings.data.email, invoicePrefix: settings.data.invoicePrefix, defaultPaymentTerms: settings.data.defaultPaymentTerms, primaryColor: settings.data.primaryColor, secondaryColor: settings.data.secondaryColor, negativeInventoryEnabled: settings.data.negativeInventoryEnabled } : null);
   const setValue = (key: string, value: string | number | boolean) => setForm({ ...(current ?? {}), [key]: value });
   const save = (event: FormEvent) => { event.preventDefault(); if (!current) return; update.mutate({ data: current as never }, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetTenantSettingsQueryKey() }); setForm(null); } }); };
+  if (tenant.isLoading) {
+    return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Loading workspace access…" /><Skeleton className="h-40" /></div>;
+  }
+  if (tenant.isError || !tenant.data) {
+    return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Workspace access could not be checked." /><QueryError message="Settings access could not be verified." /></div>;
+  }
+  if (tenant.data && !canManageSettings) {
+    return <div className="rb-enter"><PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Settings access is limited to the workspace owner and Admins." /><QueryError message="You do not have permission to view workspace settings." /></div>;
+  }
   return (
     <div className="rb-enter">
       <PageHeader eyebrow="Workspace / tenant controls" title="Settings" description="Shape the details your team and customers see across MALO." action={<Button form="settings-form" type="submit" disabled={update.isPending || !current} data-testid="button-save-settings"><Check className="h-3.5 w-3.5" /> {update.isPending ? 'Saving…' : 'Save changes'}</Button>} />
@@ -1879,17 +1894,20 @@ function SettingsPage() {
               <section className="rounded-xl border border-border bg-muted/40 p-5"><div className="flex gap-3"><HelpCircle className="mt-0.5 h-4 w-4 text-primary" /><div><h2 className="text-xs font-extrabold">Need to make a larger change?</h2><p className="mt-1 text-[11px] leading-5 text-muted-foreground">Your tenant identity is shared across reports, invoices, and operations. Keep it recognizable.</p></div></div></section>
             </aside>
           </form>
-          {tenant.data?.currentUser.role === 'Tenant Owner' && <TeamInvitationPanel />}
+          {(currentRole === 'Tenant Owner' || currentRole === 'Workspace Admin') && (
+            <TeamInvitationPanel isOwner={currentRole === 'Tenant Owner'} />
+          )}
         </>
       ) : null}
     </div>
   );
 }
 
-function TeamInvitationPanel() {
+function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
   const invitation = useCreateTenantInvitation();
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState<{ email: string; status: string } | null>(null);
+  const [role, setRole] = useState<'Workspace Admin' | 'Workspace Member'>('Workspace Member');
+  const [sent, setSent] = useState<{ email: string; status: string; role: string } | null>(null);
   const errorData = (invitation.error as { data?: unknown } | null)?.data;
   const invitationError = errorData && typeof errorData === 'object' && 'error' in errorData && typeof errorData.error === 'string'
     ? errorData.error
@@ -1899,8 +1917,8 @@ function TeamInvitationPanel() {
     setSent(null);
     const redirectUrl = new URL(`${basePath}/sign-up`, window.location.origin).toString();
     invitation.mutate(
-      { data: { email: email.trim().toLowerCase(), redirectUrl } },
-      { onSuccess: (result) => { setSent({ email: result.email, status: result.status }); setEmail(''); } },
+      { data: { email: email.trim().toLowerCase(), role: isOwner ? role : 'Workspace Member', redirectUrl } },
+      { onSuccess: (result) => { setSent({ email: result.email, status: result.status, role: result.role }); setEmail(''); setRole('Workspace Member'); } },
     );
   };
 
@@ -1912,13 +1930,16 @@ function TeamInvitationPanel() {
       </div>
       <form onSubmit={sendInvite} className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full max-w-md"><Field label="Teammate email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>
+        {isOwner && <label className="block space-y-1.5"><span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Workspace role</span><select value={role} onChange={(event) => setRole(event.target.value as 'Workspace Admin' | 'Workspace Member')} className="h-10 min-w-44 rounded-lg border border-input bg-background px-3 text-[13px] text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/10" data-testid="select-invitation-role"><option value="Workspace Member">Member</option><option value="Workspace Admin">Admin</option></select></label>}
         <Button type="submit" disabled={invitation.isPending || !email.trim()} data-testid="button-send-team-invitation"><Users className="h-3.5 w-3.5" />{invitation.isPending ? 'Adding…' : 'Add teammate'}</Button>
       </form>
       {sent && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">{sent.status === 'active'
-        ? `Workspace access enabled for ${sent.email}. They can sign in or select “Check access again”.`
-        : `Invitation sent to ${sent.email}. They should open it using the invited email.`}</p>}
+        ? `${sent.role.replace('Workspace ', '')} access enabled for ${sent.email}. They can sign in or select “Check access again”.`
+        : `${sent.role.replace('Workspace ', '')} invitation sent to ${sent.email}. They should open it using the invited email.`}</p>}
       {invitation.isError && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">{invitationError}</p>}
-      <p className="mt-4 text-[10px] leading-5 text-muted-foreground">Only the MALO owner can add workspace members. Clerk dashboard roles do not grant MALO permissions.</p>
+      <p className="mt-4 text-[10px] leading-5 text-muted-foreground">{isOwner
+        ? 'Only the MALO owner can grant Admin access. Admins and Members cannot grant themselves access or elevate their own role.'
+        : 'Admins can add Members but cannot grant Admin access. Clerk dashboard roles do not grant MALO permissions.'}</p>
     </section>
   );
 }

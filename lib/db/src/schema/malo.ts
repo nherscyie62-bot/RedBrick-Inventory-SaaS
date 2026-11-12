@@ -78,7 +78,7 @@ export const profilesTable = pgTable("profiles", {
   authProviderId: text("auth_provider_id").unique(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  role: text("role").notNull().default("Tenant Admin"),
+  role: text("role").notNull().default("Workspace Member"),
   permissions: jsonb("permissions")
     .$type<string[]>()
     .notNull()

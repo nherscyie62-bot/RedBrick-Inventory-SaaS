@@ -33,7 +33,7 @@ export const GetTenantContextResponse = zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "email": zod.string(),
-  "role": zod.string(),
+  "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
   "permissions": zod.array(zod.string())
 })
 })
@@ -44,13 +44,15 @@ export const GetTenantContextResponse = zod.object({
  */
 export const CreateTenantInvitationBody = zod.object({
   "email": zod.string().email(),
+  "role": zod.enum(['Workspace Admin', 'Workspace Member']).optional(),
   "redirectUrl": zod.string().url()
 })
 
 export const CreateTenantInvitationResponse = zod.object({
   "id": zod.string(),
   "email": zod.string().email(),
-  "status": zod.string()
+  "status": zod.string(),
+  "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member'])
 })
 
 

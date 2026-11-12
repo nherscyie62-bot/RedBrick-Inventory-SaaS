@@ -5,9 +5,11 @@
  * MALO FOOD INDUSTRIES inventory, invoicing and customer accounts.
  * OpenAPI spec version: 0.1.0
  */
+import type { WorkspaceRole } from './workspaceRole';
 
 export interface TenantInvitation {
   id: string;
   email: string;
   status: string;
+  role: WorkspaceRole;
 }

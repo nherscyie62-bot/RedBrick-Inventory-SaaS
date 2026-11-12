@@ -1,3 +1,8 @@
+import {
+  canInviteWorkspaceAccount,
+  type AssignableWorkspaceRole,
+} from "./workspacePermissions";
+
 type ExistingIdentity = {
   id: string;
   primaryEmailAddress: {
@@ -13,22 +18,35 @@ export class WorkspaceInvitationError extends Error {
 }
 
 type InvitationDependencies = {
-  isOwner: boolean;
+  actorRole: string;
+  actorEmail: string;
+  role: AssignableWorkspaceRole;
   email: string;
   createInvitation: () => Promise<{ id: string }>;
   findUsers: (email: string) => Promise<ExistingIdentity[]>;
-  saveProfile: (authProviderId: string | null) => Promise<string>;
+  saveProfile: (
+    authProviderId: string | null,
+    role: AssignableWorkspaceRole,
+  ) => Promise<string>;
   revokeInvitation: (id: string) => Promise<unknown>;
   onRevokeFailure: (error: unknown) => void;
 };
 
 /**
- * Only an explicit owner action grants MALO access. Clerk metadata and the
- * existence of a Clerk account are never authorization on their own.
+ * Only an explicit authorized MALO action grants access. Clerk metadata and
+ * the existence of a Clerk account are never authorization on their own.
  */
 export async function inviteWorkspaceAccount(deps: InvitationDependencies) {
-  if (!deps.isOwner) {
-    throw new WorkspaceInvitationError(403, "Only the workspace owner can add users");
+  if (!canInviteWorkspaceAccount(
+    deps.actorRole,
+    deps.role,
+    deps.actorEmail,
+    deps.email,
+  )) {
+    throw new WorkspaceInvitationError(
+      403,
+      "You cannot add this role or grant workspace access to your own account",
+    );
   }
   let invitationId: string | null = null;
   let authProviderId: string | null = null;
@@ -73,7 +91,7 @@ export async function inviteWorkspaceAccount(deps: InvitationDependencies) {
 
   let profileId: string;
   try {
-    profileId = await deps.saveProfile(authProviderId);
+    profileId = await deps.saveProfile(authProviderId, deps.role);
   } catch (error) {
     // Only compensate an invitation created by this request. Never revoke an
     // existing user's identity or another request's invitation after a DB error.
@@ -91,5 +109,6 @@ export async function inviteWorkspaceAccount(deps: InvitationDependencies) {
     id: invitationId ?? profileId,
     email: deps.email,
     status: invitationId ? "pending" : "active",
+    role: deps.role,
   };
 }
