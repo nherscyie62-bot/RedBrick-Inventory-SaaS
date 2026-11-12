@@ -39,6 +39,12 @@ Owner-authorized access for an existing Clerk identity must not depend on creati
 
 **How to apply:** distinguish new-account signup invitations from owner-approved linking of an existing verified primary email. Neither path may trust Clerk administrator metadata as MALO owner authorization.
 
+Removing workspace access must preserve the profile and business-history references while recording a persistent revoked membership state. Sign-in by either the same Clerk identity or its matching email must not reactivate that access; a later owner-authorized invitation is an explicit regrant.
+
+**Why:** owners need to remove teammates without erasing invoices, stock movements, or audit history, and Clerk identity alone must not bypass that decision.
+
+**How to apply:** check membership access state before updating or linking profiles, keep revoked membership records, and only change them back to active through an authorized workspace invitation.
+
 ## Workspace role boundaries
 
 The owner can invite Admins or Members. Admins can invite Members and edit company settings, but cannot grant Admin access. Members retain operational access but cannot invite teammates or edit settings. Private tax-audit data remains Owner-only, and users cannot invite themselves. Settings reads remain available to Members because invoice and receipt views use tenant details; restrict edits rather than those reads.

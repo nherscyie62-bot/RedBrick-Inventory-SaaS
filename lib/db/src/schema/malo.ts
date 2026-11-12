@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   jsonb,
   numeric,
   pgTable,
@@ -103,8 +105,14 @@ export const tenantMembershipsTable = pgTable("tenant_memberships", {
   profileId: uuid("profile_id")
     .notNull()
     .references(() => profilesTable.id, { onDelete: "cascade" }),
+  accessStatus: text("access_status").notNull().default("active"),
   ...auditColumns,
-});
+}, (table) => ({
+  validAccessStatus: check(
+    "tenant_memberships_access_status_check",
+    sql`${table.accessStatus} in ('pending', 'active', 'revoked')`,
+  ),
+}));
 
 export const customersTable = pgTable("customers", {
   id: uuid("id").primaryKey().defaultRandom(),

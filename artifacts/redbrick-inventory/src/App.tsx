@@ -101,6 +101,11 @@ import {
   type CreditNote,
   type Payment,
   type Warehouse,
+  getGetTenantTeamQueryKey,
+  useGetTenantTeam,
+  useRemoveTenantMember,
+  useRevokeTenantInvitation,
+  type TenantTeamMember,
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import NotFound from '@/pages/not-found';
@@ -1907,24 +1912,56 @@ function SettingsPage() {
 
 function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
   const invitation = useCreateTenantInvitation();
+  const team = useGetTenantTeam({
+    query: {
+      queryKey: getGetTenantTeamQueryKey(),
+      enabled: isOwner,
+      refetchOnMount: 'always',
+    },
+  });
+  const removeMember = useRemoveTenantMember();
+  const revokeInvitation = useRevokeTenantInvitation();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'Workspace Admin' | 'Workspace Member'>('Workspace Member');
   const [sent, setSent] = useState<{ email: string; status: string; role: string } | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<TenantTeamMember | null>(null);
+  const isRemoving = removeMember.isPending || revokeInvitation.isPending;
   const errorData = (invitation.error as { data?: unknown } | null)?.data;
   const invitationError = errorData && typeof errorData === 'object' && 'error' in errorData && typeof errorData.error === 'string'
     ? errorData.error
     : 'Could not add this teammate. Check the connection and try again.';
+  const removeAccess = () => {
+    if (!removeTarget) return;
+    const onSuccess = () => {
+      void queryClient.invalidateQueries({ queryKey: getGetTenantTeamQueryKey() });
+      setRemoved(removeTarget.email);
+      setRemoveTarget(null);
+    };
+    if (removeTarget.status === 'pending' && removeTarget.invitationId) {
+      revokeInvitation.mutate({ id: removeTarget.invitationId }, { onSuccess });
+    } else {
+      removeMember.mutate({ id: removeTarget.id }, { onSuccess });
+    }
+  };
   const sendInvite = (event: FormEvent) => {
     event.preventDefault();
     setSent(null);
     const redirectUrl = new URL(`${basePath}/sign-up`, window.location.origin).toString();
     invitation.mutate(
       { data: { email: email.trim().toLowerCase(), role: isOwner ? role : 'Workspace Member', redirectUrl } },
-      { onSuccess: (result) => { setSent({ email: result.email, status: result.status, role: result.role }); setEmail(''); setRole('Workspace Member'); } },
+      { onSuccess: (result) => {
+        setSent({ email: result.email, status: result.status, role: result.role });
+        setEmail('');
+        setRole('Workspace Member');
+        void queryClient.invalidateQueries({ queryKey: getGetTenantTeamQueryKey() });
+      } },
     );
   };
 
   return (
+    <>
     <section className="mt-5 rounded-xl border border-border bg-card p-5 shadow-xs sm:p-6">
       <div className="flex items-start gap-3">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Users className="h-4 w-4" /></div>
@@ -1938,11 +1975,65 @@ function TeamInvitationPanel({ isOwner }: { isOwner: boolean }) {
       {sent && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">{sent.status === 'active'
         ? `${sent.role.replace('Workspace ', '')} access enabled for ${sent.email}. They can sign in or select “Check access again”.`
         : `${sent.role.replace('Workspace ', '')} invitation sent to ${sent.email}. They should open it using the invited email.`}</p>}
+      {removed && <p role="status" className="mt-3 text-[11px] font-semibold text-accent">Workspace access removed for {removed}. Their invoices and activity history are unchanged.</p>}
       {invitation.isError && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">{invitationError}</p>}
+      {isOwner && (
+        <div className="mt-6 border-t border-border pt-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div><h3 className="text-xs font-extrabold">Current access</h3><p className="mt-1 text-[10px] text-muted-foreground">Remove access without deleting the teammate’s historical activity.</p></div>
+            <span className="font-mono text-[10px] text-muted-foreground">{team.data?.length ?? 0} people</span>
+          </div>
+          {team.isLoading ? <p className="py-4 text-[11px] text-muted-foreground">Loading team access…</p>
+            : team.isError ? <QueryError message="Team access could not be loaded. Refresh and try again." />
+              : team.data?.length ? (
+                <div className="divide-y divide-border rounded-lg border border-border">
+                  {team.data.map((member) => (
+                    <div key={member.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-[12px] font-bold">
+                          <span>{member.name}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${member.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-muted text-muted-foreground'}`}>
+                            {member.status === 'pending' ? 'Invitation pending' : member.role.replace('Workspace ', '')}
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate text-[10px] text-muted-foreground">{member.email}</div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        className="min-h-8 shrink-0 px-2.5 text-[10px]"
+                        onClick={() => { setRemoved(null); setRemoveTarget(member); }}
+                        data-testid={`${member.status === 'pending' ? 'button-revoke-invitation' : 'button-remove-workspace-member'}-${member.id}`}
+                      >
+                        <Trash2 className="h-3 w-3" />{member.status === 'pending' ? 'Revoke invitation' : 'Remove access'}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-[11px] text-muted-foreground">No teammates or pending invitations yet.</p>}
+        </div>
+      )}
+      {(removeMember.isError || revokeInvitation.isError) && <p role="alert" className="mt-3 text-[11px] font-semibold text-destructive">Access could not be removed. Refresh the team list and try again.</p>}
       <p className="mt-4 text-[10px] leading-5 text-muted-foreground">{isOwner
         ? 'Only the MALO owner can grant Admin access. Admins and Members cannot grant themselves access or elevate their own role.'
         : 'Admins can add Members but cannot grant Admin access. Clerk dashboard roles do not grant MALO permissions.'}</p>
     </section>
+    {removeTarget && <Modal
+      title={removeTarget.status === 'pending' ? 'Revoke invitation?' : 'Remove workspace access?'}
+      description={removeTarget.status === 'pending'
+        ? `The invitation for ${removeTarget.email} will be revoked. This does not delete their Clerk identity or any historical business records.`
+        : `${removeTarget.name} will no longer be able to use MALO. Their Clerk identity, invoices, stock movements, and audit history will remain intact.`}
+      onClose={() => { if (!isRemoving) setRemoveTarget(null); }}
+    >
+      {(removeMember.isError || revokeInvitation.isError) && <div className="mb-4"><QueryError message="The change could not be saved. Refresh the team list and try again." /></div>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={() => setRemoveTarget(null)} disabled={isRemoving}>Cancel</Button>
+        <Button type="button" variant="danger" onClick={removeAccess} disabled={isRemoving} data-testid="button-confirm-remove-workspace-access">
+          {isRemoving ? 'Removing…' : removeTarget.status === 'pending' ? 'Revoke invitation' : 'Remove access'}
+        </Button>
+      </div>
+    </Modal>}
+    </>
   );
 }
 

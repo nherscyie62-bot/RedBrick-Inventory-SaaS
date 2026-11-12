@@ -120,6 +120,69 @@ paths:
           description: Workspace member was not found
         "409":
           description: The workspace owner role cannot be changed
+  /tenant/invitations/{id}:
+    delete:
+      operationId: revokeTenantInvitation
+      tags: [tenant]
+      summary: Revoke a pending workspace invitation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantInvitationRevocation"
+        "403":
+          description: Only the workspace owner can revoke invitations
+        "404":
+          description: Pending workspace invitation not found
+
+  /tenant/team:
+    get:
+      operationId: getTenantTeam
+      tags: [tenant]
+      summary: List active teammates and pending invitations
+      responses:
+        "200":
+          description: Workspace team access
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenantTeamMember"
+        "403":
+          description: Only the workspace owner can view team access
+
+  /tenant/members/{id}:
+    delete:
+      operationId: removeTenantMember
+      tags: [tenant]
+      summary: Remove a teammate's workspace access
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Workspace access removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantMemberRemoval"
+        "403":
+          description: Only the workspace owner can remove teammates
+        "404":
+          description: Workspace teammate not found
 
   /tenant/settings:
     get:
@@ -1164,6 +1227,46 @@ components:
         role:
           $ref: "#/components/schemas/TenantAssignableRole"
       required: [role]
+    TenantInvitationRevocation:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [revoked]
+      required: [id, status]
+
+    TenantTeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/WorkspaceRole"
+        status:
+          type: string
+          enum: [active, pending]
+        invitationId:
+          type: ["string", "null"]
+      required: [id, name, email, role, status, invitationId]
+
+    TenantMemberRemoval:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [revoked]
+      required: [id, status]
 
     WorkspaceRole:
       type: string

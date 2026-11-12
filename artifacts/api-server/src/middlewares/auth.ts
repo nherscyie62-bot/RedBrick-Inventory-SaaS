@@ -35,7 +35,10 @@ async function ensureTenantMembership(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
 ) {
   const [membership] = await tx
-    .select({ id: tenantMembershipsTable.id })
+    .select({
+      id: tenantMembershipsTable.id,
+      accessStatus: tenantMembershipsTable.accessStatus,
+    })
     .from(tenantMembershipsTable)
     .where(
       and(
@@ -50,6 +53,11 @@ async function ensureTenantMembership(
       tenantId: MALO_TENANT_ID,
       profileId,
     });
+  } else if (membership.accessStatus === "pending") {
+    await tx
+      .update(tenantMembershipsTable)
+      .set({ accessStatus: "active" })
+      .where(eq(tenantMembershipsTable.id, membership.id));
   }
 }
 
@@ -77,6 +85,16 @@ async function resolveProfile(
     let profile: ProfileSummary | undefined;
 
     if (byAuthId) {
+      const [membership] = await tx
+        .select({ accessStatus: tenantMembershipsTable.accessStatus })
+        .from(tenantMembershipsTable)
+        .where(and(
+          eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+          eq(tenantMembershipsTable.profileId, byAuthId.profileId),
+        ))
+        .limit(1);
+      if (membership?.accessStatus === "revoked") return null;
+
       const role = configuredOwner || byAuthId.role === "Tenant Owner"
         ? "Tenant Owner"
         : normalizeWorkspaceRole(byAuthId.role);
@@ -111,6 +129,16 @@ async function resolveProfile(
         .limit(1);
 
       if (byEmail) {
+        const [membership] = await tx
+          .select({ accessStatus: tenantMembershipsTable.accessStatus })
+          .from(tenantMembershipsTable)
+          .where(and(
+            eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+            eq(tenantMembershipsTable.profileId, byEmail.profileId),
+          ))
+          .limit(1);
+        if (membership?.accessStatus === "revoked") return null;
+
         const role = configuredOwner || byEmail.role === "Tenant Owner"
           ? "Tenant Owner"
           : normalizeWorkspaceRole(byEmail.role);

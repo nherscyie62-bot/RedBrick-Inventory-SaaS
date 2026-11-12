@@ -58,7 +58,8 @@ describe("isolated API HTTP boundaries", () => {
 
   for (const route of [
     "/customers", "/products", "/inventory/balances", "/invoices",
-    "/payments", "/credit-notes", "/invoices/qa/tax-audit", "/tenant/context", "/tenant/members",
+    "/payments", "/credit-notes", "/invoices/qa/tax-audit",
+    "/tenant/context", "/tenant/members", "/tenant/team",
   ]) {
     test(`anonymous GET ${route} is denied before accessing business data`, async () => {
       const response = await fetch(`${base}/api${route}`);
@@ -90,6 +91,14 @@ describe("isolated API HTTP boundaries", () => {
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { error: "Unauthorized" });
   });
+
+  for (const route of ["/tenant/members/00000000-0000-0000-0000-000000000001", "/tenant/invitations/inv_test"]) {
+    test(`anonymous DELETE ${route} cannot change workspace access`, async () => {
+      const response = await fetch(`${base}/api${route}`, { method: "DELETE" });
+      assert.equal(response.status, 401);
+      assert.deepEqual(await response.json(), { error: "Unauthorized" });
+    });
+  }
 
   test("allowed frontend receives explicit credentialed CORS headers", async () => {
     const response = await fetch(`${base}/api/healthz`, {

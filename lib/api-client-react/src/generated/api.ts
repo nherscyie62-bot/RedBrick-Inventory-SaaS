@@ -59,10 +59,13 @@ import type {
   TenantContext,
   TenantInvitation,
   TenantInvitationInput,
+  TenantInvitationRevocation,
   TenantMember,
+  TenantMemberRemoval,
   TenantMemberRoleUpdate,
   TenantSettings,
   TenantSettingsUpdate,
+  TenantTeamMember,
   UploadUrlRequest,
   UploadUrlResponse,
   Warehouse,
@@ -506,6 +509,231 @@ export const useUpdateTenantMemberRole = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateTenantMemberRoleMutationOptions(options));
+    }
+
+export const getRevokeTenantInvitationUrl = (id: string,) => {
+
+
+
+
+  return `/api/tenant/invitations/${id}`
+}
+
+/**
+ * @summary Revoke a pending workspace invitation
+ */
+export const revokeTenantInvitation = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TenantInvitationRevocation> => {
+
+  return customFetch<TenantInvitationRevocation>(getRevokeTenantInvitationUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeTenantInvitationMutationKey = () => ['revokeTenantInvitation'] as const;
+
+export const getRevokeTenantInvitationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeTenantInvitation>>, TError,RevokeTenantInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeTenantInvitation>>, TError,RevokeTenantInvitationMutationVariables, TContext> => {
+
+const mutationKey = getRevokeTenantInvitationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeTenantInvitation>>, RevokeTenantInvitationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeTenantInvitation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeTenantInvitationMutationResult = NonNullable<Awaited<ReturnType<typeof revokeTenantInvitation>>>
+
+    export type RevokeTenantInvitationMutationError = ErrorType<void>
+    export type RevokeTenantInvitationMutationVariables = {id: string}
+
+    /**
+ * @summary Revoke a pending workspace invitation
+ */
+export const useRevokeTenantInvitation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeTenantInvitation>>, TError,RevokeTenantInvitationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokeTenantInvitation>>,
+        TError,
+        RevokeTenantInvitationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeTenantInvitationMutationOptions(options));
+    }
+
+export const getGetTenantTeamUrl = () => {
+
+
+
+
+  return `/api/tenant/team`
+}
+
+/**
+ * @summary List active teammates and pending invitations
+ */
+export const getTenantTeam = async ( options?: Parameters<typeof customFetch>[1]): Promise<TenantTeamMember[]> => {
+
+  return customFetch<TenantTeamMember[]>(getGetTenantTeamUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTenantTeamQueryKey = () => {
+    return [
+    `/api/tenant/team`
+    ] as const;
+    }
+
+
+export const getGetTenantTeamQueryOptions = <TData = Awaited<ReturnType<typeof getTenantTeam>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTenantTeam>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTenantTeamQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTenantTeam>>> = ({ signal }) => getTenantTeam({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTenantTeam>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTenantTeamQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantTeam>>>
+export type GetTenantTeamQueryError = ErrorType<void>
+
+
+/**
+ * @summary List active teammates and pending invitations
+ */
+
+export function useGetTenantTeam<TData = Awaited<ReturnType<typeof getTenantTeam>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTenantTeam>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTenantTeamQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemoveTenantMemberUrl = (id: string,) => {
+
+
+
+
+  return `/api/tenant/members/${id}`
+}
+
+/**
+ * @summary Remove a teammate's workspace access
+ */
+export const removeTenantMember = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<TenantMemberRemoval> => {
+
+  return customFetch<TenantMemberRemoval>(getRemoveTenantMemberUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveTenantMemberMutationKey = () => ['removeTenantMember'] as const;
+
+export const getRemoveTenantMemberMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext> => {
+
+const mutationKey = getRemoveTenantMemberMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeTenantMember>>, RemoveTenantMemberMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removeTenantMember(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveTenantMemberMutationResult = NonNullable<Awaited<ReturnType<typeof removeTenantMember>>>
+
+    export type RemoveTenantMemberMutationError = ErrorType<void>
+    export type RemoveTenantMemberMutationVariables = {id: string}
+
+    /**
+ * @summary Remove a teammate's workspace access
+ */
+export const useRemoveTenantMember = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeTenantMember>>, TError,RemoveTenantMemberMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof removeTenantMember>>,
+        TError,
+        RemoveTenantMemberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveTenantMemberMutationOptions(options));
     }
 
 export const getGetTenantSettingsUrl = () => {

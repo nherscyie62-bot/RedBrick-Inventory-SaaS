@@ -28,8 +28,8 @@ function fixture(options = {}) {
       if (options.lookupError) throw options.lookupError;
       return options.users ?? [verifiedAccount()];
     },
-    saveProfile: async (authProviderId, role) => {
-      calls.push(["save", authProviderId, role]);
+    saveProfile: async (authProviderId, role, accessStatus) => {
+      calls.push(["save", authProviderId, role, accessStatus]);
       if (options.saveError) throw options.saveError;
       return "profile_added";
     },
@@ -56,7 +56,7 @@ test("new accounts retain invitation-only signup and an unlinked MALO profile", 
   assert.deepEqual(await inviteWorkspaceAccount(deps), {
     id: "inv_created_here", email: deps.email, status: "pending", role: "Workspace Member",
   });
-  assert.deepEqual(calls, [["invite"], ["save", null, "Workspace Member"]]);
+  assert.deepEqual(calls, [["invite"], ["save", null, "Workspace Member", "pending"]]);
 });
 
 test("existing verified primary accounts receive active workspace access without another signup", async () => {
@@ -64,7 +64,7 @@ test("existing verified primary accounts receive active workspace access without
   assert.deepEqual(await inviteWorkspaceAccount(deps), {
     id: "profile_added", email: deps.email, status: "active", role: "Workspace Member",
   });
-  assert.deepEqual(calls, [["invite"], ["lookup", deps.email], ["save", "user_existing", "Workspace Member"]]);
+  assert.deepEqual(calls, [["invite"], ["lookup", deps.email], ["save", "user_existing", "Workspace Member", "active"]]);
 });
 
 test("the owner-selected role is stored when linking an existing verified Clerk account", async () => {
@@ -74,17 +74,17 @@ test("the owner-selected role is stored when linking an existing verified Clerk 
   });
   const result = await inviteWorkspaceAccount(deps);
   assert.equal(result.role, "Workspace Admin");
-  assert.deepEqual(calls.at(-1), ["save", "user_existing", "Workspace Admin"]);
+  assert.deepEqual(calls.at(-1), ["save", "user_existing", "Workspace Admin", "active"]);
 });
 
 test("the owner can assign Admin access while an Admin can only add Members", async () => {
   const ownerInvite = fixture({ role: "Workspace Admin" });
   assert.equal((await inviteWorkspaceAccount(ownerInvite.deps)).role, "Workspace Admin");
-  assert.deepEqual(ownerInvite.calls.at(-1), ["save", null, "Workspace Admin"]);
+  assert.deepEqual(ownerInvite.calls.at(-1), ["save", null, "Workspace Admin", "pending"]);
 
   const adminInvite = fixture({ actorRole: "Workspace Admin" });
   assert.equal((await inviteWorkspaceAccount(adminInvite.deps)).role, "Workspace Member");
-  assert.deepEqual(adminInvite.calls.at(-1), ["save", null, "Workspace Member"]);
+  assert.deepEqual(adminInvite.calls.at(-1), ["save", null, "Workspace Member", "pending"]);
 
   const adminPromotion = fixture({ actorRole: "Workspace Admin", role: "Workspace Admin" });
   await assert.rejects(inviteWorkspaceAccount(adminPromotion.deps), hasStatus(403));
@@ -148,7 +148,7 @@ test("a failed existing-account lookup never saves a profile", async () => {
 test("database failure revokes only the new invitation created by this request", async () => {
   const { deps, calls } = fixture({ saveError: new Error("db offline") });
   await assert.rejects(inviteWorkspaceAccount(deps), hasStatus(503));
-  assert.deepEqual(calls, [["invite"], ["save", null, "Workspace Member"], ["revoke", "inv_created_here"]]);
+  assert.deepEqual(calls, [["invite"], ["save", null, "Workspace Member", "pending"], ["revoke", "inv_created_here"]]);
 });
 
 test("database failure for an existing account never revokes or deletes its identity", async () => {

@@ -27,6 +27,7 @@ type InvitationDependencies = {
   saveProfile: (
     authProviderId: string | null,
     role: AssignableWorkspaceRole,
+    accessStatus: "pending" | "active",
   ) => Promise<string>;
   revokeInvitation: (id: string) => Promise<unknown>;
   onRevokeFailure: (error: unknown) => void;
@@ -91,7 +92,11 @@ export async function inviteWorkspaceAccount(deps: InvitationDependencies) {
 
   let profileId: string;
   try {
-    profileId = await deps.saveProfile(authProviderId, deps.role);
+    profileId = await deps.saveProfile(
+      authProviderId,
+      deps.role,
+      authProviderId ? "active" : "pending",
+    );
   } catch (error) {
     // Only compensate an invitation created by this request. Never revoke an
     // existing user's identity or another request's invitation after a DB error.

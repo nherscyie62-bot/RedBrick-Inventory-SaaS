@@ -1,14 +1,19 @@
 import { Router, type IRouter } from "express";
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   CreateTenantInvitationBody,
   CreateTenantInvitationResponse,
   GetTenantContextResponse,
+  GetTenantTeamResponse,
   GetTenantSettingsResponse,
   ListTenantMembersResponse,
   UpdateTenantMemberRoleBody,
   UpdateTenantMemberRoleParams,
   UpdateTenantMemberRoleResponse,
+  RemoveTenantMemberParams,
+  RemoveTenantMemberResponse,
+  RevokeTenantInvitationParams,
+  RevokeTenantInvitationResponse,
   UpdateTenantSettingsBody,
   UpdateTenantSettingsResponse,
 } from "@workspace/api-zod";
@@ -140,11 +145,21 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
     .from(profilesTable)
     .where(eq(profilesTable.email, email))
     .limit(1);
+  const [existingMembership] = existingProfile
+    ? await db
+        .select({ accessStatus: tenantMembershipsTable.accessStatus })
+        .from(tenantMembershipsTable)
+        .where(and(
+          eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+          eq(tenantMembershipsTable.profileId, existingProfile.id),
+        ))
+        .limit(1)
+    : [];
   if (existingProfile?.role === "Tenant Owner") {
     res.status(409).json({ error: "The workspace owner already has access" });
     return;
   }
-  if (existingProfile?.authProviderId) {
+  if (existingProfile?.authProviderId && existingMembership?.accessStatus !== "revoked") {
     res.status(409).json({ error: "This account already has workspace access. Ask them to select Check access again." });
     return;
   }
@@ -168,7 +183,7 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
       })).data,
       revokeInvitation: (id) => clerk.invitations.revokeInvitation(id),
       onRevokeFailure: (error) => req.log.error({ err: error }, "Could not revoke an invitation after profile setup failed"),
-      saveProfile: (authProviderId, requestedRole) => db.transaction(async (tx) => {
+      saveProfile: (authProviderId, requestedRole, accessStatus) => db.transaction(async (tx) => {
         const [linked] = existingProfile
           ? await tx
               .update(profilesTable)
@@ -179,7 +194,9 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
               })
               .where(and(
                 eq(profilesTable.id, existingProfile.id),
-                isNull(profilesTable.authProviderId),
+                existingProfile.authProviderId
+                  ? eq(profilesTable.authProviderId, existingProfile.authProviderId)
+                  : isNull(profilesTable.authProviderId),
                 ne(profilesTable.role, "Tenant Owner"),
               ))
               .returning({ id: profilesTable.id })
@@ -198,7 +215,10 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
         if (!profileId) throw new WorkspaceInvitationError(409, "This account's access changed. Refresh the page before retrying.");
 
         const [membership] = await tx
-          .select({ id: tenantMembershipsTable.id })
+          .select({
+            id: tenantMembershipsTable.id,
+            accessStatus: tenantMembershipsTable.accessStatus,
+          })
           .from(tenantMembershipsTable)
           .where(
             and(
@@ -211,7 +231,13 @@ router.post("/tenant/invitations", async (req, res): Promise<void> => {
           await tx.insert(tenantMembershipsTable).values({
             tenantId: MALO_TENANT_ID,
             profileId,
+            accessStatus,
           });
+        } else {
+          await tx
+            .update(tenantMembershipsTable)
+            .set({ accessStatus })
+            .where(eq(tenantMembershipsTable.id, membership.id));
         }
         return profileId;
       }),
@@ -241,11 +267,14 @@ router.get("/tenant/members", async (_req, res): Promise<void> => {
       name: profilesTable.name,
       email: profilesTable.email,
       role: profilesTable.role,
-      authProviderId: profilesTable.authProviderId,
+      accessStatus: tenantMembershipsTable.accessStatus,
     })
     .from(profilesTable)
     .innerJoin(tenantMembershipsTable, eq(tenantMembershipsTable.profileId, profilesTable.id))
-    .where(eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID))
+    .where(and(
+      eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+      inArray(tenantMembershipsTable.accessStatus, ["active", "pending"]),
+    ))
     .orderBy(asc(profilesTable.name), asc(profilesTable.email));
 
   const uniqueRows = [...new Map(rows.map((row) => [row.id, row])).values()];
@@ -254,7 +283,7 @@ router.get("/tenant/members", async (_req, res): Promise<void> => {
     name: row.name,
     email: row.email,
     role: normalizeWorkspaceRole(row.role),
-    status: row.authProviderId ? "active" : "pending",
+    status: row.accessStatus === "pending" ? "pending" : "active",
   }))));
 });
 
@@ -284,13 +313,14 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
         name: profilesTable.name,
         email: profilesTable.email,
         role: profilesTable.role,
-        authProviderId: profilesTable.authProviderId,
+        accessStatus: tenantMembershipsTable.accessStatus,
       })
       .from(profilesTable)
       .innerJoin(tenantMembershipsTable, eq(tenantMembershipsTable.profileId, profilesTable.id))
       .where(and(
         eq(profilesTable.id, params.data.profileId),
         eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+        inArray(tenantMembershipsTable.accessStatus, ["active", "pending"]),
       ))
       .limit(1)
       .for("update");
@@ -332,7 +362,7 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
         name: target.name,
         email: target.email,
         role: nextRole,
-        status: target.authProviderId ? "active" as const : "pending" as const,
+        status: target.accessStatus === "pending" ? "pending" as const : "active" as const,
       },
     };
   });
@@ -344,6 +374,185 @@ router.patch("/tenant/members/:profileId/role", async (req, res): Promise<void> 
   res.json(UpdateTenantMemberRoleResponse.parse(outcome.member));
 });
 
+router.get("/tenant/team", async (req, res): Promise<void> => {
+  if (res.locals.identityRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can view team access" });
+    return;
+  }
+
+  const members = await db
+    .select({
+      id: profilesTable.id,
+      name: profilesTable.name,
+      email: profilesTable.email,
+      role: profilesTable.role,
+      status: tenantMembershipsTable.accessStatus,
+    })
+    .from(tenantMembershipsTable)
+    .innerJoin(profilesTable, eq(profilesTable.id, tenantMembershipsTable.profileId))
+    .where(and(
+      eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+      inArray(tenantMembershipsTable.accessStatus, ["active", "pending"]),
+      ne(profilesTable.role, "Tenant Owner"),
+    ));
+
+  let invitations: Awaited<ReturnType<ReturnType<typeof getClerkClient>["invitations"]["getInvitationList"]>>["data"];
+  try {
+    invitations = (await getClerkClient().invitations.getInvitationList({
+      status: "pending",
+      limit: 500,
+    })).data;
+  } catch (error) {
+    req.log.error({ err: error }, "Could not load pending workspace invitations");
+    res.status(503).json({ error: "Team access could not be loaded right now" });
+    return;
+  }
+
+  const invitationByEmail = new Map(
+    invitations.map((invitation) => [invitation.emailAddress.trim().toLowerCase(), invitation.id]),
+  );
+  res.json(GetTenantTeamResponse.parse(members.map((member) => ({
+    ...member,
+    status: member.status === "pending" ? "pending" : "active",
+    invitationId: member.status === "pending"
+      ? invitationByEmail.get(member.email.trim().toLowerCase()) ?? null
+      : null,
+  }))));
+});
+
+router.delete("/tenant/invitations/:id", async (req, res): Promise<void> => {
+  if (res.locals.identityRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can revoke invitations" });
+    return;
+  }
+  const parsed = RevokeTenantInvitationParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const clerk = getClerkClient();
+  let invitation: Awaited<ReturnType<typeof clerk.invitations.getInvitationList>>["data"][number] | undefined;
+  try {
+    invitation = (await clerk.invitations.getInvitationList({
+      status: "pending",
+      query: parsed.data.id,
+      limit: 10,
+    })).data.find((item) => item.id === parsed.data.id);
+  } catch (error) {
+    req.log.error({ err: error }, "Could not verify the pending workspace invitation");
+    res.status(503).json({ error: "The invitation could not be checked right now" });
+    return;
+  }
+  if (!invitation) {
+    res.status(404).json({ error: "Pending workspace invitation not found" });
+    return;
+  }
+
+  const email = invitation.emailAddress.trim().toLowerCase();
+  const [member] = await db
+    .select({ id: tenantMembershipsTable.id })
+    .from(tenantMembershipsTable)
+    .innerJoin(profilesTable, eq(profilesTable.id, tenantMembershipsTable.profileId))
+    .where(and(
+      eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+      eq(tenantMembershipsTable.accessStatus, "pending"),
+      eq(profilesTable.email, email),
+    ))
+    .limit(1);
+  if (!member) {
+    res.status(404).json({ error: "Pending workspace invitation not found" });
+    return;
+  }
+
+  try {
+    await clerk.invitations.revokeInvitation(invitation.id);
+  } catch (error) {
+    req.log.error({ err: error }, "Could not revoke the workspace invitation");
+    res.status(502).json({ error: "The invitation could not be revoked. Please try again." });
+    return;
+  }
+
+  const [revoked] = await db
+    .update(tenantMembershipsTable)
+    .set({ accessStatus: "revoked" })
+    .where(eq(tenantMembershipsTable.id, member.id))
+    .returning({ id: tenantMembershipsTable.id });
+  if (!revoked) {
+    res.status(409).json({ error: "The invitation changed while it was being revoked. Refresh the team list." });
+    return;
+  }
+  res.json(RevokeTenantInvitationResponse.parse({ id: invitation.id, status: "revoked" }));
+});
+
+router.delete("/tenant/members/:id", async (req, res): Promise<void> => {
+  if (res.locals.identityRole !== "Tenant Owner") {
+    res.status(403).json({ error: "Only the workspace owner can remove teammates" });
+    return;
+  }
+  const parsed = RemoveTenantMemberParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  if (parsed.data.id === res.locals.profileId) {
+    res.status(403).json({ error: "The workspace owner cannot remove their own access" });
+    return;
+  }
+
+  const [member] = await db
+    .select({
+      id: tenantMembershipsTable.id,
+      profileId: profilesTable.id,
+      email: profilesTable.email,
+      role: profilesTable.role,
+      accessStatus: tenantMembershipsTable.accessStatus,
+    })
+    .from(tenantMembershipsTable)
+    .innerJoin(profilesTable, eq(profilesTable.id, tenantMembershipsTable.profileId))
+    .where(and(
+      eq(tenantMembershipsTable.tenantId, MALO_TENANT_ID),
+      eq(tenantMembershipsTable.profileId, parsed.data.id),
+      inArray(tenantMembershipsTable.accessStatus, ["active", "pending"]),
+    ))
+    .limit(1);
+  if (!member || member.role === "Tenant Owner") {
+    res.status(404).json({ error: "Workspace teammate not found" });
+    return;
+  }
+
+  const [revoked] = await db
+    .update(tenantMembershipsTable)
+    .set({ accessStatus: "revoked" })
+    .where(and(
+      eq(tenantMembershipsTable.id, member.id),
+      inArray(tenantMembershipsTable.accessStatus, ["active", "pending"]),
+    ))
+    .returning({ id: tenantMembershipsTable.id });
+  if (!revoked) {
+    res.status(409).json({ error: "The teammate's access changed. Refresh the team list." });
+    return;
+  }
+
+  if (member.accessStatus === "pending") {
+    try {
+      const pendingInvitations = (await getClerkClient().invitations.getInvitationList({
+        status: "pending",
+        query: member.email,
+        limit: 100,
+      })).data;
+      await Promise.all(pendingInvitations
+        .filter((invitation) => invitation.emailAddress.trim().toLowerCase() === member.email.trim().toLowerCase())
+        .map((invitation) => getClerkClient().invitations.revokeInvitation(invitation.id)));
+    } catch (error) {
+      // The database revocation already blocks MALO access, even if Clerk's
+      // invitation link could not be invalidated.
+      req.log.warn({ err: error }, "MALO access was removed but a Clerk invitation could not be revoked");
+    }
+  }
+
+  res.json(RemoveTenantMemberResponse.parse({ id: member.profileId, status: "revoked" }));
+});
 router.get("/tenant/settings", async (_req, res): Promise<void> => {
   const [tenant, settings] = await Promise.all([
     db

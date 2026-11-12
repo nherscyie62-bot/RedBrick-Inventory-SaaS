@@ -81,6 +81,48 @@ export interface TenantMemberRoleUpdate {
   role: TenantAssignableRole;
 }
 
+export type TenantInvitationRevocationStatus = typeof TenantInvitationRevocationStatus[keyof typeof TenantInvitationRevocationStatus];
+
+
+export const TenantInvitationRevocationStatus = {
+  revoked: 'revoked',
+} as const;
+
+export interface TenantInvitationRevocation {
+  id: string;
+  status: TenantInvitationRevocationStatus;
+}
+
+export type TenantTeamMemberStatus = typeof TenantTeamMemberStatus[keyof typeof TenantTeamMemberStatus];
+
+
+export const TenantTeamMemberStatus = {
+  active: 'active',
+  pending: 'pending',
+} as const;
+
+export interface TenantTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: WorkspaceRole;
+  status: TenantTeamMemberStatus;
+  /** @nullable */
+  invitationId: string | null;
+}
+
+export type TenantMemberRemovalStatus = typeof TenantMemberRemovalStatus[keyof typeof TenantMemberRemovalStatus];
+
+
+export const TenantMemberRemovalStatus = {
+  revoked: 'revoked',
+} as const;
+
+export interface TenantMemberRemoval {
+  id: string;
+  status: TenantMemberRemovalStatus;
+}
+
 export interface TenantSettings {
   id: string;
   tenantId: string;

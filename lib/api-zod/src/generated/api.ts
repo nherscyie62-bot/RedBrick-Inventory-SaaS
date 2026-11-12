@@ -90,6 +90,46 @@ export const UpdateTenantMemberRoleResponse = zod.object({
 
 
 /**
+ * @summary Revoke a pending workspace invitation
+ */
+export const RevokeTenantInvitationParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RevokeTenantInvitationResponse = zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['revoked'])
+})
+
+
+/**
+ * @summary List active teammates and pending invitations
+ */
+export const GetTenantTeamResponseItem = zod.object({
+  "id": zod.string().uuid(),
+  "name": zod.string(),
+  "email": zod.string().email(),
+  "role": zod.enum(['Tenant Owner', 'Workspace Admin', 'Workspace Member']),
+  "status": zod.enum(['active', 'pending']),
+  "invitationId": zod.string().nullable()
+})
+export const GetTenantTeamResponse = zod.array(GetTenantTeamResponseItem)
+
+
+/**
+ * @summary Remove a teammate's workspace access
+ */
+export const RemoveTenantMemberParams = zod.object({
+  "id": zod.coerce.string().uuid()
+})
+
+export const RemoveTenantMemberResponse = zod.object({
+  "id": zod.string().uuid(),
+  "status": zod.enum(['revoked'])
+})
+
+
+/**
  * @summary Get tenant settings
  */
 export const GetTenantSettingsResponse = zod.object({
