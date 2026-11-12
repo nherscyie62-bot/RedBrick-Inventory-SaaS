@@ -60,9 +60,11 @@ import {
   getGetTenantSettingsQueryKey,
   getHealthCheckQueryKey,
   getListCustomersQueryKey,
+  getListCreditNotesQueryKey,
   getListInventoryBalancesQueryKey,
   getListInventoryMovementsQueryKey,
   getListInvoicesQueryKey,
+  getListPaymentsQueryKey,
   getListProductsQueryKey,
   getListWarehousesQueryKey,
   useCreateInventoryMovement,
@@ -89,10 +91,14 @@ import {
   useListInventoryMovements,
   useListInvoices,
   useListCustomers,
+  useListCreditNotes,
   useListProducts,
+  useListPayments,
   useListWarehouses,
   usePostInvoice,
   useUpdateTenantSettings,
+  type CreditNote,
+  type Payment,
   type Warehouse,
 } from '@workspace/api-client-react';
 import { Link, Redirect, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
@@ -103,6 +109,8 @@ const ReportsPage = lazy(() => import('@/reports/ReportsPage'));
 const CreditNotesPage = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.CreditNotesPage })));
 const PaymentsPage = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.PaymentsPage })));
 const InvoiceDocumentModal = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.InvoiceDocumentModal })));
+const CreditNoteDocumentModal = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.CreditNoteDocumentModal })));
+const SearchPaymentReceiptModal = lazy(() => import('@/finance/FinancePages').then((m) => ({ default: m.SearchPaymentReceiptModal })));
 const PromotionsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.PromotionsPage })));
 const ReturnsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.ReturnsPage })));
 const WriteoffsPage = lazy(() => import('@/exceptions/ExceptionPages').then((m) => ({ default: m.WriteoffsPage })));
@@ -326,8 +334,63 @@ function AppShell({ children }: { children: ReactNode }) {
   const { signOut } = useMaloAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
+  const [viewCreditNote, setViewCreditNote] = useState<CreditNote | null>(null);
+  const [viewPayment, setViewPayment] = useState<Payment | null>(null);
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), retry: false } });
+  const searchEnabled = globalSearch.trim().length >= 2;
+  const searchCustomers = useListCustomers({
+    query: { queryKey: getListCustomersQueryKey(), enabled: searchEnabled },
+  });
+  const searchInvoices = useListInvoices({
+    query: { queryKey: getListInvoicesQueryKey(), enabled: searchEnabled },
+  });
+  const searchCreditNotes = useListCreditNotes(undefined, {
+    query: { queryKey: getListCreditNotesQueryKey(undefined), enabled: searchEnabled },
+  });
+  const searchPayments = useListPayments(undefined, {
+    query: { queryKey: getListPaymentsQueryKey(undefined), enabled: searchEnabled },
+  });
+  const searchTerm = globalSearch.trim().toLocaleLowerCase();
+  const searchResults = useMemo(() => {
+    if (searchTerm.length < 2) return [];
+    const includes = (value: string | null | undefined) => (value ?? '').toLocaleLowerCase().includes(searchTerm);
+    return [
+      ...(searchCustomers.data ?? []).filter((item) =>
+        [item.code, item.name, item.email, item.phone].some(includes),
+      ).slice(0, 3).map((customer) => ({ type: 'customer' as const, customer })),
+      ...(searchInvoices.data ?? []).filter((item) =>
+        [item.number, item.customerName, item.warehouseName].some(includes),
+      ).slice(0, 4).map((invoice) => ({ type: 'invoice' as const, invoice })),
+      ...(searchCreditNotes.data ?? []).filter((item) =>
+        [item.number, item.customerName, item.reason].some(includes),
+      ).slice(0, 4).map((creditNote) => ({ type: 'credit-note' as const, creditNote })),
+      ...(searchPayments.data ?? []).filter((item) =>
+        [item.number, item.customerName, item.reference].some(includes),
+      ).slice(0, 4).map((payment) => ({ type: 'payment' as const, payment })),
+    ];
+  }, [searchTerm, searchCustomers.data, searchInvoices.data, searchCreditNotes.data, searchPayments.data]);
+  const searchLoading = searchCustomers.isFetching || searchInvoices.isFetching || searchCreditNotes.isFetching || searchPayments.isFetching;
+  const searchFailed = searchCustomers.isError || searchInvoices.isError || searchCreditNotes.isError || searchPayments.isError;
+  const closeGlobalSearch = () => {
+    setGlobalSearch('');
+    setGlobalSearchOpen(false);
+  };
+  const openGlobalResult = (result: (typeof searchResults)[number]) => {
+    closeGlobalSearch();
+    if (result.type === 'customer') {
+      setLocation(`/payments?customerId=${encodeURIComponent(result.customer.id)}`);
+    } else if (result.type === 'invoice') {
+      setViewInvoiceId(result.invoice.id);
+    } else if (result.type === 'credit-note') {
+      setViewCreditNote(result.creditNote);
+    } else {
+      setViewPayment(result.payment);
+    }
+  };
   const context = tenant.data;
   const initials = context?.currentUser?.name
     ?.split(' ')
@@ -407,11 +470,58 @@ function AppShell({ children }: { children: ReactNode }) {
               <span className="font-semibold text-foreground">{location === '/workspace' ? 'Overview' : location.slice(1).replace('-', ' ')}</span>
             </div>
           </div>
-          <div className="hidden flex-1 justify-center px-6 lg:flex">
-            <label className="relative w-full max-w-[290px]">
+          <div className="flex min-w-0 flex-1 justify-center px-2 sm:px-4 lg:px-6">
+            <div className="relative w-full max-w-[360px]">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/70" />
-              <input type="search" placeholder="Search invoices, customers, products..." className="h-9 w-full rounded-full border border-border bg-card pl-9 pr-3 text-[10px] outline-none placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/10" aria-label="Global search" data-testid="input-global-search" />
-            </label>
+              <input
+                type="search"
+                placeholder="Search customers or document refs..."
+                className="h-9 w-full rounded-full border border-border bg-card pl-9 pr-3 text-[10px] outline-none placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                aria-label="Search customers and documents"
+                aria-autocomplete="list"
+                aria-expanded={globalSearchOpen && searchEnabled}
+                aria-controls="global-search-results"
+                data-testid="input-global-search"
+                value={globalSearch}
+                onFocus={() => setGlobalSearchOpen(true)}
+                onBlur={() => window.setTimeout(() => setGlobalSearchOpen(false), 120)}
+                onChange={(event) => { setGlobalSearch(event.target.value); setGlobalSearchOpen(true); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setGlobalSearchOpen(false);
+                  if (event.key === 'Enter' && searchResults[0]) {
+                    event.preventDefault();
+                    openGlobalResult(searchResults[0]);
+                  }
+                }}
+              />
+              {globalSearchOpen && searchEnabled && <div id="global-search-results" role="listbox" aria-label="Search results" className="absolute left-0 right-0 top-11 z-40 max-h-[min(70vh,520px)] overflow-y-auto rounded-xl border border-border bg-card p-1.5 shadow-xl">
+                {searchLoading && <div className="px-3 py-3 text-[11px] text-muted-foreground">Searching customers and documents…</div>}
+                {!searchLoading && searchFailed && <div className="flex items-center justify-between gap-3 px-3 py-2 text-[10px] text-destructive">
+                  <p>Some document types could not be searched.</p>
+                  <button type="button" className="shrink-0 font-bold underline" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+                    void searchCustomers.refetch(); void searchInvoices.refetch(); void searchCreditNotes.refetch(); void searchPayments.refetch();
+                  }}>Retry search</button>
+                </div>}
+                {!searchLoading && searchResults.length === 0 && <div className="px-3 py-3 text-[11px] text-muted-foreground">No customers or document references match “{globalSearch.trim()}”.</div>}
+                {!searchLoading && searchResults.map((result) => {
+                  const isCustomer = result.type === 'customer';
+                  const title = isCustomer ? result.customer.name
+                    : result.type === 'invoice' ? result.invoice.number
+                      : result.type === 'credit-note' ? result.creditNote.number : result.payment.number;
+                  const subtitle = isCustomer ? `${result.customer.code} · Open account statement`
+                    : result.type === 'invoice' ? `Invoice · ${result.invoice.customerName}`
+                      : result.type === 'credit-note' ? `Credit note · ${result.creditNote.customerName}`
+                        : `Payment receipt · ${result.payment.customerName}`;
+                  const key = isCustomer ? `customer-${result.customer.id}`
+                    : result.type === 'invoice' ? `invoice-${result.invoice.id}`
+                      : result.type === 'credit-note' ? `credit-note-${result.creditNote.id}` : `payment-${result.payment.id}`;
+                  return <button key={key} type="button" role="option" aria-selected="false" onMouseDown={(event) => event.preventDefault()} onClick={() => openGlobalResult(result)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted">
+                    <span className="min-w-0"><span className="block truncate text-[11px] font-bold">{title}</span><span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{subtitle}</span></span>
+                    <span className="shrink-0 rounded-full bg-secondary px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-secondary-foreground">{isCustomer ? 'Customer' : result.type === 'credit-note' ? 'Credit note' : result.type === 'payment' ? 'Receipt' : 'Invoice'}</span>
+                  </button>;
+                })}
+              </div>}
+            </div>
           </div>
           <div className="flex items-center gap-2.5">
             <div className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold sm:flex ${health.isError ? 'border-destructive/20 bg-destructive/5 text-destructive' : 'border-accent/20 bg-accent/5 text-accent'}`}>
@@ -428,6 +538,9 @@ function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-9">{children}</main>
       </div>
+      {viewInvoiceId && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/90"><AppLoadingScreen compact message="Preparing your invoice…" /></div>}><InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} /></Suspense>}
+      {viewCreditNote && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/90"><AppLoadingScreen compact message="Preparing your credit note…" /></div>}><CreditNoteDocumentModal note={viewCreditNote} onClose={() => setViewCreditNote(null)} /></Suspense>}
+      {viewPayment && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/90"><AppLoadingScreen compact message="Preparing your receipt…" /></div>}><SearchPaymentReceiptModal payment={viewPayment} onClose={() => setViewPayment(null)} /></Suspense>}
     </div>
   );
 }

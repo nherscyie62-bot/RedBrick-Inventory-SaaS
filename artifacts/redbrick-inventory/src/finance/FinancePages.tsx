@@ -546,7 +546,7 @@ export function CreditNotesPage() {
   </>;
 }
 
-function CreditNoteDocumentModal({ note, onClose }: { note: CreditNote; onClose: () => void }) {
+export function CreditNoteDocumentModal({ note, onClose }: { note: CreditNote; onClose: () => void }) {
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const businessReady = !!tenantQuery.data && !!settingsQuery.data && !tenantQuery.isError && !settingsQuery.isError && !tenantQuery.isLoading && !settingsQuery.isLoading;
@@ -587,6 +587,26 @@ function CreditNotePrint({ note, tenant, settings }: { note: CreditNote; tenant?
     </section>
     <section className="px-7 pb-8 pt-5 sm:px-10"><div className="ml-auto max-w-[300px] border-t border-[#e9e4dc] pt-3"><div className="flex justify-between text-[11px] font-extrabold"><span>Total credit</span><span className="font-mono">{money(note.amount, "GHS")}</span></div></div><div className="mt-7 border-t border-[#e9e4dc] pt-4 text-center text-[9px] leading-4 text-[#8e8b84]">This document records an account credit. It is not a cash receipt and does not represent goods returned.</div></section>
   </article>;
+}
+
+export function SearchPaymentReceiptModal({ payment, onClose }: { payment: Payment; onClose: () => void }) {
+  const customersQuery = useListCustomers({ query: { queryKey: getListCustomersQueryKey() } });
+  const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
+  const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
+  return <PaymentReceiptModal
+    payment={payment}
+    customer={customersQuery.data?.find((item) => item.id === payment.customerId)}
+    tenant={tenantQuery.data}
+    settings={settingsQuery.data}
+    loading={customersQuery.isLoading || tenantQuery.isLoading || settingsQuery.isLoading}
+    error={customersQuery.error ?? tenantQuery.error ?? settingsQuery.error}
+    retry={() => {
+      void customersQuery.refetch();
+      void tenantQuery.refetch();
+      void settingsQuery.refetch();
+    }}
+    onClose={onClose}
+  />;
 }
 
 function PaymentReceiptModal({ payment, customer, tenant, settings, loading, error, retry, onClose }: {
@@ -706,13 +726,15 @@ function StatementPanel({ customerId, customerName, onBack }: { customerId: stri
   const tenantQuery = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const settingsQuery = useGetTenantSettings({ query: { queryKey: getGetTenantSettingsQueryKey() } });
   const statement = statementQuery.data;
+  const invalidDateRange = !!fromDate && !!toDate && fromDate > toDate;
   const printReady = !!statement && !!tenantQuery.data && !!settingsQuery.data &&
     !statementQuery.isLoading && !statementQuery.isError && !tenantQuery.isLoading && !tenantQuery.isError &&
     !settingsQuery.isLoading && !settingsQuery.isError;
   return <div className="mt-5 border-t border-border pt-5">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><button aria-label="Close statement" onClick={onBack} className="rounded-lg p-2 hover:bg-muted"><ArrowLeft className="h-4 w-4" /></button><div><div className="text-sm font-extrabold">{customerName} statement</div><div className="text-[10px] text-muted-foreground">Account activity with a traceable running balance</div></div></div>
-      <div className="flex flex-wrap items-end gap-2"><label><span className={labelClass}>From</span><input data-testid="input-statement-from-date" aria-label="Statement from date" className="h-9 rounded-lg border border-input bg-background px-2 text-[11px]" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label><span className={labelClass}>To</span><input data-testid="input-statement-to-date" aria-label="Statement to date" className="h-9 rounded-lg border border-input bg-background px-2 text-[11px]" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label><Button testId="button-apply-statement-dates" variant="secondary" onClick={() => setApplied({ fromDate, toDate })}>Apply dates</Button><Button testId="button-print-statement" variant="secondary" onClick={() => window.print()} disabled={!printReady}><Printer className="h-3.5 w-3.5" /> Print</Button></div>
+      <div className="flex flex-wrap items-end gap-2"><label><span className={labelClass}>From</span><input data-testid="input-statement-from-date" aria-label="Statement from date" max={toDate || undefined} className="h-9 rounded-lg border border-input bg-background px-2 text-[11px]" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label><label><span className={labelClass}>To</span><input data-testid="input-statement-to-date" aria-label="Statement to date" min={fromDate || undefined} className="h-9 rounded-lg border border-input bg-background px-2 text-[11px]" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label><Button testId="button-apply-statement-dates" variant="secondary" disabled={invalidDateRange} onClick={() => setApplied({ fromDate, toDate })}>Apply dates</Button><Button testId="button-clear-statement-dates" variant="ghost" onClick={() => { setFromDate(''); setToDate(''); setApplied({ fromDate: '', toDate: '' }); }}>Clear dates</Button><Button testId="button-print-statement" variant="secondary" onClick={() => window.print()} disabled={!printReady}><Printer className="h-3.5 w-3.5" /> Print</Button></div>
     </div>
+    {invalidDateRange && <p className="mb-3 text-[11px] text-destructive" role="alert">The start date must be on or before the end date.</p>}
     {statementQuery.isLoading && <div className="space-y-3"><div className="h-20 animate-pulse rounded-lg bg-muted" /><div className="h-40 animate-pulse rounded-lg bg-muted" /></div>}
     {statementQuery.isError && <ErrorBox error={statementQuery.error} retry={() => void statementQuery.refetch()} />}
     {(tenantQuery.isError || settingsQuery.isError) && <ErrorBox error={tenantQuery.error ?? settingsQuery.error} />}
