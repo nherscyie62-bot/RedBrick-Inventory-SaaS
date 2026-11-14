@@ -2207,8 +2207,8 @@ export const getDeleteProductUrl = (productId: string,) => {
 }
 
 /**
- * Marks a product inactive and preserves its stock, invoices, and inventory history.
- * @summary Archive a product
+ * Permanently removes a product only when it has no stock balances or inventory or transaction history. A referenced product is not changed and returns 409.
+ * @summary Permanently delete an unused product
  */
 export const deleteProduct = async (productId: string, options?: Parameters<typeof customFetch>[1]): Promise<Product> => {
 
@@ -2260,7 +2260,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteProductMutationVariables = {productId: string}
 
     /**
- * @summary Archive a product
+ * @summary Permanently delete an unused product
  */
 export const useDeleteProduct = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,DeleteProductMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

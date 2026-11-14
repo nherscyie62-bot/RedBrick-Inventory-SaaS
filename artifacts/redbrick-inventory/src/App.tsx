@@ -17,6 +17,7 @@ import { BUSINESS_NAME, maloLogo } from '@/lib/brand';
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowDownLeft,
   ArrowDown,
   ArrowUp,
@@ -1091,14 +1092,14 @@ function ProductsPage() {
       },
     );
   };
-  const archiveProduct = () => {
+  const deleteProduct = () => {
     if (!deleteTarget) return;
     remove.mutate(
       { productId: deleteTarget.id },
       {
         onSuccess: (product) => {
           refreshProductViews();
-          setFeedback({ title: 'Product archived', detail: 'It is now inactive; stock and transaction history are preserved.', sku: product.sku });
+          setFeedback({ title: 'Product deleted', detail: 'The product was permanently removed. No stock or transaction history was changed.', sku: product.sku });
           setDeleteTarget(null);
         },
       },
@@ -1168,7 +1169,7 @@ function ProductsPage() {
                   <td className="px-5 py-3.5"><StatusPill status={product.status} /></td>
                   <td className="px-5 py-3.5"><div className="flex justify-end gap-1 whitespace-nowrap">
                     <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openEditProduct(product)} data-testid={`button-edit-product-${product.id}`}><Pencil className="h-3 w-3" /> Edit</Button>
-                    {product.status === 'active' && <Button variant="secondary" className="min-h-8 px-2.5 text-[10px] text-destructive" onClick={() => { remove.reset(); setDeleteTarget(product); }} data-testid={`button-delete-product-${product.id}`}><Trash2 className="h-3 w-3" /> Delete</Button>}
+                    <Button variant="danger" className="min-h-8 px-2.5 text-[10px]" onClick={() => { remove.reset(); setDeleteTarget(product); }} data-testid={`button-delete-product-${product.id}`}><Trash2 className="h-3 w-3" /> Delete</Button>
                   </div></td>
                 </tr>
               ))}
@@ -1248,15 +1249,16 @@ function ProductsPage() {
         </Modal>
       )}
       {deleteTarget && (
-        <Modal title="Delete product?" description={`${deleteTarget.name} will be archived (marked inactive), not permanently erased. This preserves its SKU, stock, invoices, and inventory history. You can restore it by editing the product status.`} onClose={() => { if (remove.isPending) return; setDeleteTarget(null); remove.reset(); }}>
-          <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground">
+        <Modal title="Permanently delete product?" description={`${deleteTarget.name} will be removed from the catalogue. This cannot be undone.`} onClose={() => { if (remove.isPending) return; setDeleteTarget(null); remove.reset(); }}>
+          <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-[11px] leading-5 text-muted-foreground" role="note">
             <div><span className="font-bold text-foreground">SKU:</span> <span className="font-mono">{deleteTarget.sku}</span></div>
-            {deleteTarget.stockOnHand > 0 && <div className="mt-1"><span className="font-bold text-foreground">Stock remains tracked:</span> {deleteTarget.stockOnHand} {deleteTarget.unit}</div>}
+            <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><span><span className="font-bold text-foreground">Safety check:</span> deletion is allowed only when on-hand stock is zero and no stock balance, movement, invoice, return, write-off, or marketing record refers to this product. If it is in use, deletion is blocked and its active/inactive status stays unchanged. Edit the product to mark it inactive if you need to stop selling it while keeping history.</span></div>
+            {deleteTarget.stockOnHand !== 0 && <div className="font-bold text-destructive">Current on-hand stock: {deleteTarget.stockOnHand} {deleteTarget.unit}. Deletion will be blocked.</div>}
           </div>
-          {remove.isError && <QueryError message="Product could not be archived. Refresh the catalogue and try again." />}
+          {remove.isError && <div className="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-[12px] text-destructive" role="alert" data-testid="status-delete-product-error"><p className="font-semibold">{remove.error instanceof Error ? remove.error.message : 'Product could not be deleted. Refresh the catalogue and try again.'}</p>{(remove.error as { status?: number } | null)?.status === 409 && <p className="mt-1 text-destructive/80">No changes were made. Edit the product and mark it inactive to preserve its history.</p>}</div>}
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="secondary" onClick={() => { setDeleteTarget(null); remove.reset(); }} disabled={remove.isPending}>Cancel</Button>
-            <Button type="button" variant="primary" onClick={archiveProduct} disabled={remove.isPending} data-testid="button-confirm-delete-product">{remove.isPending ? 'Archiving…' : 'Archive product'}</Button>
+            <Button type="button" variant="danger" onClick={deleteProduct} disabled={remove.isPending} data-testid="button-confirm-delete-product">{remove.isPending ? 'Deleting…' : 'Permanently delete'}</Button>
           </div>
         </Modal>
       )}

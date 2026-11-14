@@ -10,7 +10,19 @@ import {
   UpdateProductParams,
   UpdateProductResponse,
 } from "@workspace/api-zod";
-import { auditLogsTable, db, productsTable, tenantsTable } from "@workspace/db";
+import {
+  auditLogsTable,
+  customerReturnLinesTable,
+  db,
+  defectiveInventoryBalancesTable,
+  inventoryBalancesTable,
+  inventoryMovementsTable,
+  invoiceLinesTable,
+  productsTable,
+  promotionLinesTable,
+  tenantsTable,
+  writeoffLinesTable,
+} from "@workspace/db";
 import { MALO_TENANT_ID } from "../lib/tenant";
 
 const router: IRouter = Router();
@@ -146,7 +158,7 @@ router.delete("/products/:productId", async (req, res): Promise<void> => {
     return;
   }
 
-  const archived = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(productsTable)
@@ -158,49 +170,92 @@ router.delete("/products/:productId", async (req, res): Promise<void> => {
       )
       .limit(1)
       .for("update");
-    if (!existing) return null;
-    if (existing.status === "inactive") return existing;
+    if (!existing) return { kind: "not_found" as const };
 
-    const [product] = await tx
-      .update(productsTable)
-      .set({ status: "inactive", updatedAt: new Date() })
-      .where(
-        and(
-          eq(productsTable.id, existing.id),
-          eq(productsTable.tenantId, MALO_TENANT_ID),
-        ),
-      )
+    const [
+      inventoryBalances,
+      inventoryMovements,
+      invoiceLines,
+      customerReturnLines,
+      defectiveBalances,
+      writeoffLines,
+      promotionLines,
+    ] = await Promise.all([
+      tx.select({ id: inventoryBalancesTable.id }).from(inventoryBalancesTable)
+        .where(eq(inventoryBalancesTable.productId, existing.id)).limit(1),
+      tx.select({ id: inventoryMovementsTable.id }).from(inventoryMovementsTable)
+        .where(eq(inventoryMovementsTable.productId, existing.id)).limit(1),
+      tx.select({ id: invoiceLinesTable.id }).from(invoiceLinesTable)
+        .where(eq(invoiceLinesTable.productId, existing.id)).limit(1),
+      tx.select({ id: customerReturnLinesTable.id }).from(customerReturnLinesTable)
+        .where(eq(customerReturnLinesTable.productId, existing.id)).limit(1),
+      tx.select({ id: defectiveInventoryBalancesTable.id }).from(defectiveInventoryBalancesTable)
+        .where(eq(defectiveInventoryBalancesTable.productId, existing.id)).limit(1),
+      tx.select({ id: writeoffLinesTable.id }).from(writeoffLinesTable)
+        .where(eq(writeoffLinesTable.productId, existing.id)).limit(1),
+      tx.select({ id: promotionLinesTable.id }).from(promotionLinesTable)
+        .where(eq(promotionLinesTable.productId, existing.id)).limit(1),
+    ]);
+
+    const hasReferences = [
+      inventoryBalances,
+      inventoryMovements,
+      invoiceLines,
+      customerReturnLines,
+      defectiveBalances,
+      writeoffLines,
+      promotionLines,
+    ].some(([reference]) => Boolean(reference));
+
+    if (existing.stockOnHand !== 0 || hasReferences) {
+      return { kind: "in_use" as const, product: existing };
+    }
+
+    const [deleted] = await tx
+      .delete(productsTable)
+      .where(and(
+        eq(productsTable.id, existing.id),
+        eq(productsTable.tenantId, MALO_TENANT_ID),
+      ))
       .returning();
-    if (!product) return null;
+    if (!deleted) return { kind: "not_found" as const };
 
     await tx.insert(auditLogsTable).values({
       tenantId: MALO_TENANT_ID,
       actorId: res.locals.profileId as string | undefined,
-      action: "product.archived",
+      action: "product.deleted",
       entityType: "product",
-      entityId: product.id,
+      entityId: existing.id,
       beforeValue: { sku: existing.sku, name: existing.name, status: existing.status },
-      afterValue: { sku: product.sku, name: product.name, status: product.status },
+      afterValue: { deleted: true },
     });
-    return product;
+    return { kind: "deleted" as const, product: existing };
   });
 
-  if (!archived) {
+  if (result.kind === "not_found") {
     res.status(404).json({ error: "Product not found" });
+    return;
+  }
+
+  if (result.kind === "in_use") {
+    res.status(409).json({
+      error: "This product has stock or is linked to inventory or transaction history. It was not deleted. Use Edit product to mark it inactive and preserve its records.",
+      code: "PRODUCT_HAS_HISTORY",
+    });
     return;
   }
 
   res.json(
     DeleteProductResponse.parse({
-      id: archived.id,
-      sku: archived.sku,
-      name: archived.name,
-      category: archived.category,
-      unit: archived.unit,
-      sellingPrice: archived.sellingPrice,
-      stockOnHand: archived.stockOnHand,
-      reorderLevel: archived.reorderLevel,
-      status: archived.status,
+      id: result.product.id,
+      sku: result.product.sku,
+      name: result.product.name,
+      category: result.product.category,
+      unit: result.product.unit,
+      sellingPrice: result.product.sellingPrice,
+      stockOnHand: result.product.stockOnHand,
+      reorderLevel: result.product.reorderLevel,
+      status: result.product.status,
     }),
   );
 });

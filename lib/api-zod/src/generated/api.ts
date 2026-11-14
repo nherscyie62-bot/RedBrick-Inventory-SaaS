@@ -842,8 +842,8 @@ export const UpdateProductResponse = zod.object({
 
 
 /**
- * Marks a product inactive and preserves its stock, invoices, and inventory history.
- * @summary Archive a product
+ * Permanently removes a product only when it has no stock balances or inventory or transaction history. A referenced product is not changed and returns 409.
+ * @summary Permanently delete an unused product
  */
 export const DeleteProductParams = zod.object({
   "productId": zod.coerce.string().uuid()

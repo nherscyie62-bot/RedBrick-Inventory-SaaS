@@ -7,7 +7,7 @@
 - [Deployment tooling](deployment-tooling.md) — keep deployment tools separate from app dependencies without weakening package security checks.
 - [Invoice draft edit policy](invoice-draft-edit-policy.md) — only drafts are editable; posting locks invoices to preserve stock and account history.
 - [Credit note policy](credit-note-policy.md) — posted credits are immutable, trace to invoices or unlinked account balances, and reverse without changing stock or cash.
-- [Product archive policy](product-archive-policy.md) — archive products instead of hard-deleting them; retain stock and historical transaction links.
+- [Product deletion and archive policy](product-archive-policy.md) — permanently delete only unused products; block deletion when stock or historical records exist.
 - [Warehouse archive policy](warehouse-archive-policy.md) — warehouse deletion deactivates locations and preserves stock, invoice, and movement history.
 - [Paid-invoice KPI semantics](paid-invoice-kpi.md) — count distinct fully paid invoices with receipt allocations dated in the current month, not recent activity events.
 - [Production database setup](production-database-setup.md) — start Railway Postgres empty; never copy development business records or infer auth from the database provider.
