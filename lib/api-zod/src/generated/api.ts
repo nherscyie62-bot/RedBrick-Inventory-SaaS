@@ -1251,6 +1251,20 @@ export const UpdateInvoiceDraftResponse = zod.object({
 
 
 /**
+ * Only workspace owners and admins may delete drafts. Posted invoices must be corrected with a credit note and replacement invoice.
+ * @summary Permanently delete a draft invoice
+ */
+export const DeleteInvoiceDraftParams = zod.object({
+  "invoiceId": zod.coerce.string().uuid()
+})
+
+export const DeleteInvoiceDraftResponse = zod.object({
+  "id": zod.string().uuid(),
+  "number": zod.string()
+})
+
+
+/**
  * @summary List customer payment history
  */
 export const ListPaymentsQueryParams = zod.object({

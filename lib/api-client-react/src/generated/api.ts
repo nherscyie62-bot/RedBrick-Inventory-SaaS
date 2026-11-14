@@ -34,6 +34,7 @@ import type {
   DashboardSalesTrendPoint,
   DashboardSummary,
   DefectiveStock,
+  DeleteInvoiceResponse,
   GetCustomerStatementParams,
   GetDashboardSalesTrendParams,
   GetReportsOverviewParams,
@@ -3250,6 +3251,81 @@ export const useUpdateInvoiceDraft = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateInvoiceDraftMutationOptions(options));
+    }
+
+export const getDeleteInvoiceDraftUrl = (invoiceId: string,) => {
+
+
+
+
+  return `/api/invoices/${invoiceId}`
+}
+
+/**
+ * Only workspace owners and admins may delete drafts. Posted invoices must be corrected with a credit note and replacement invoice.
+ * @summary Permanently delete a draft invoice
+ */
+export const deleteInvoiceDraft = async (invoiceId: string, options?: Parameters<typeof customFetch>[1]): Promise<DeleteInvoiceResponse> => {
+
+  return customFetch<DeleteInvoiceResponse>(getDeleteInvoiceDraftUrl(invoiceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteInvoiceDraftMutationKey = () => ['deleteInvoiceDraft'] as const;
+
+export const getDeleteInvoiceDraftMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteInvoiceDraft>>, TError,DeleteInvoiceDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteInvoiceDraft>>, TError,DeleteInvoiceDraftMutationVariables, TContext> => {
+
+const mutationKey = getDeleteInvoiceDraftMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteInvoiceDraft>>, DeleteInvoiceDraftMutationVariables> = (props) => {
+          const {invoiceId} = props ?? {};
+
+          return  deleteInvoiceDraft(invoiceId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteInvoiceDraftMutationResult = NonNullable<Awaited<ReturnType<typeof deleteInvoiceDraft>>>
+
+    export type DeleteInvoiceDraftMutationError = ErrorType<void>
+    export type DeleteInvoiceDraftMutationVariables = {invoiceId: string}
+
+    /**
+ * @summary Permanently delete a draft invoice
+ */
+export const useDeleteInvoiceDraft = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteInvoiceDraft>>, TError,DeleteInvoiceDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteInvoiceDraft>>,
+        TError,
+        DeleteInvoiceDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteInvoiceDraftMutationOptions(options));
     }
 
 export const getListPaymentsUrl = (params?: ListPaymentsParams,) => {

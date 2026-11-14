@@ -37,6 +37,7 @@ export * from './customerUpdateStatus';
 export * from './dashboardSalesTrendPoint';
 export * from './dashboardSummary';
 export * from './defectiveStock';
+export * from './deleteInvoiceResponse';
 export * from './getCustomerStatementParams';
 export * from './getDashboardSalesTrendParams';
 export * from './getReportsOverviewParams';

@@ -3,6 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import {
   CreateInvoiceBody,
   CreateInvoiceResponse,
+  DeleteInvoiceDraftResponse,
   GetInvoiceParams,
   GetInvoiceResponse,
   ListInvoicesResponse,
@@ -15,12 +16,15 @@ import {
 import {
   activityItemsTable,
   auditLogsTable,
+  creditNoteApplicationsTable,
+  customerReturnsTable,
   customersTable,
   db,
   inventoryBalancesTable,
   invoiceLinesTable,
   invoicesTable,
   invoiceTaxSnapshotsTable,
+  paymentAllocationsTable,
   productsTable,
   tenantSettingsTable,
   warehousesTable,
@@ -29,7 +33,7 @@ import {
 import { MALO_TENANT_ID } from "../lib/tenant";
 import { inclusiveTax } from "../lib/inclusiveTax";
 import { invoiceLineAmount, lineAmount, toUnits, unitsDecimal, unitsNumber, validCalendarDate } from "../lib/money";
-import { canViewTaxAudit } from "../lib/workspacePermissions";
+import { canManageWorkspaceSettings, canViewTaxAudit } from "../lib/workspacePermissions";
 
 const router: IRouter = Router();
 
@@ -354,6 +358,95 @@ router.patch("/invoices/:invoiceId", async (req, res): Promise<void> => {
     return;
   }
   res.json(UpdateInvoiceDraftResponse.parse(response));
+});
+
+router.delete("/invoices/:invoiceId", async (req, res): Promise<void> => {
+  if (!canManageWorkspaceSettings(String(res.locals.identityRole ?? ""))) {
+    res.status(403).json({ error: "Only workspace owners and admins may delete invoice drafts" });
+    return;
+  }
+  const parsed = GetInvoiceParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid invoice ID" });
+    return;
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [invoice] = await tx.select().from(invoicesTable).where(and(
+      eq(invoicesTable.id, parsed.data.invoiceId),
+      eq(invoicesTable.tenantId, MALO_TENANT_ID),
+    )).limit(1).for("update");
+    if (!invoice) return { error: "Invoice not found", status: 404 as const };
+    if (invoice.status !== "draft") {
+      return {
+        error: "Only draft invoices can be deleted. Correct a posted invoice with a credit note and replacement invoice.",
+        status: 409 as const,
+      };
+    }
+
+    const [payments, credits, returns, lines, taxSnapshot] = await Promise.all([
+      tx.select({ id: paymentAllocationsTable.id }).from(paymentAllocationsTable)
+        .where(eq(paymentAllocationsTable.invoiceId, invoice.id)).limit(1),
+      tx.select({ id: creditNoteApplicationsTable.id }).from(creditNoteApplicationsTable)
+        .where(eq(creditNoteApplicationsTable.invoiceId, invoice.id)).limit(1),
+      tx.select({ id: customerReturnsTable.id }).from(customerReturnsTable)
+        .where(eq(customerReturnsTable.invoiceId, invoice.id)).limit(1),
+      tx.select({
+        productId: invoiceLinesTable.productId,
+        quantity: invoiceLinesTable.quantity,
+        unitPrice: invoiceLinesTable.unitPrice,
+        lineTotal: invoiceLinesTable.lineTotal,
+      }).from(invoiceLinesTable).where(eq(invoiceLinesTable.invoiceId, invoice.id)),
+      tx.select().from(invoiceTaxSnapshotsTable)
+        .where(eq(invoiceTaxSnapshotsTable.invoiceId, invoice.id)).limit(1),
+    ]);
+    if (payments.length || credits.length || returns.length) {
+      return {
+        error: "This invoice has linked payment, credit, or return history and cannot be deleted.",
+        status: 409 as const,
+      };
+    }
+
+    // Drafts have not moved stock or receivables. Keep an audit record before
+    // removing the draft and its internal-only tax snapshot.
+    await tx.delete(invoiceTaxSnapshotsTable)
+      .where(eq(invoiceTaxSnapshotsTable.invoiceId, invoice.id));
+    const [deleted] = await tx.delete(invoicesTable).where(and(
+      eq(invoicesTable.id, invoice.id),
+      eq(invoicesTable.tenantId, MALO_TENANT_ID),
+    )).returning({ id: invoicesTable.id, number: invoicesTable.number });
+    if (!deleted) return { error: "Invoice not found", status: 404 as const };
+
+    await tx.insert(auditLogsTable).values({
+      tenantId: MALO_TENANT_ID,
+      actorId: res.locals.profileId as string | undefined,
+      action: "invoice.draft.deleted",
+      entityType: "invoice",
+      entityId: invoice.id,
+      beforeValue: {
+        number: invoice.number,
+        status: invoice.status,
+        customerId: invoice.customerId,
+        warehouseId: invoice.warehouseId,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        subtotal: invoice.subtotal,
+        discountAmount: invoice.discountAmount,
+        total: invoice.total,
+        notes: invoice.notes,
+        lines,
+        taxBreakdown: taxSnapshot[0]?.breakdown ?? null,
+      },
+      afterValue: { deleted: true },
+    });
+    return deleted;
+  });
+
+  if ("error" in result) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  res.json(DeleteInvoiceDraftResponse.parse(result));
 });
 
 router.post("/invoices", async (req, res): Promise<void> => {

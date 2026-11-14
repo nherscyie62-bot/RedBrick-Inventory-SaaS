@@ -75,6 +75,21 @@ function transactionAdapter() {
         },
       };
     },
+    update(table) {
+      let values;
+      return {
+        set(value) { values = value; return this; },
+        where() {
+          return {
+            returning: async () => {
+              if (table !== productsTable || !product) return [];
+              product = { ...product, ...values };
+              return [product];
+            },
+          };
+        },
+      };
+    },
     insert(table) {
       return {
         values(value) {
@@ -133,6 +148,11 @@ const remove = (productId = id, headers = {}) => fetch(`${base}/products/${produ
   method: "DELETE",
   headers,
 });
+const updateProduct = (data, productId = id, headers = {}) => fetch(`${base}/products/${productId}`, {
+  method: "PATCH",
+  headers: { "content-type": "application/json", ...headers },
+  body: JSON.stringify(data),
+});
 
 test("an unused product is permanently deleted without changing its status and is audited", async () => {
   reset({ status: "active" });
@@ -161,6 +181,22 @@ test("on-hand stock blocks deletion without changing the product", async () => {
   assert.equal(product.stockOnHand, 4);
   assert.equal(product.status, "active");
   assert.deepEqual(auditRows, []);
+});
+
+test("archiving a stocked product changes availability but preserves its stock", async () => {
+  reset({ stockOnHand: 4 });
+  const response = await updateProduct({
+    name: product.name,
+    category: product.category,
+    unit: product.unit,
+    sellingPrice: product.sellingPrice,
+    reorderLevel: product.reorderLevel,
+    status: "inactive",
+  });
+  assert.equal(response.status, 200);
+  assert.equal(product.status, "inactive");
+  assert.equal(product.stockOnHand, 4);
+  assert.equal(auditRows[0].action, "product.updated");
 });
 
 test("each stock or transaction reference blocks deletion and preserves status", async () => {

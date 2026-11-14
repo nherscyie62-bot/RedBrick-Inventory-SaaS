@@ -760,6 +760,34 @@ paths:
         "409":
           description: Only draft invoices can be edited
 
+    delete:
+      operationId: deleteInvoiceDraft
+      tags: [invoices]
+      summary: Permanently delete a draft invoice
+      description: Only workspace owners and admins may delete drafts. Posted invoices must be corrected with a credit note and replacement invoice.
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deleted draft invoice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteInvoiceResponse"
+        "400":
+          description: Invalid invoice ID
+        "403":
+          description: Only workspace owners and admins may delete drafts
+        "404":
+          description: Invoice not found
+        "409":
+          description: Posted or financially linked invoices cannot be deleted
+
   /payments:
     get:
       operationId: listPayments
@@ -1897,6 +1925,16 @@ components:
         lineTotal:
           type: number
       required: [id, productId, productName, description, quantity, unitPrice, lineTotal]
+
+    DeleteInvoiceResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+      required: [id, number]
 
     Invoice:
       type: object

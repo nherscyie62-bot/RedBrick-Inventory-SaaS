@@ -485,6 +485,11 @@ export interface InvoiceLine {
   lineTotal: number;
 }
 
+export interface DeleteInvoiceResponse {
+  id: string;
+  number: string;
+}
+
 export type InvoiceStatus = typeof InvoiceStatus[keyof typeof InvoiceStatus];
 
 

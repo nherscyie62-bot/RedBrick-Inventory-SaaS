@@ -19,6 +19,7 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  Archive,
   ArrowDownLeft,
   ArrowDown,
   ArrowUp,
@@ -83,6 +84,7 @@ import {
   useCreateProduct,
   useCreateWarehouse,
   useCreateInvoice,
+  useDeleteInvoiceDraft,
   useDeleteWarehouse,
   useUpdateCustomer,
   useUpdateInvoiceDraft,
@@ -1009,6 +1011,7 @@ function ProductsPage() {
   const [open, setOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NonNullable<typeof products.data>[number] | null>(null);
+  const [statusChangeTarget, setStatusChangeTarget] = useState<NonNullable<typeof products.data>[number] | null>(null);
   const [form, setForm] = useState<{ name: string; category: string; unit: string; sellingPrice: string; reorderLevel: string; status: 'active' | 'inactive' }>({ name: '', category: '', unit: 'unit', sellingPrice: '', reorderLevel: '', status: 'active' });
   const [feedback, setFeedback] = useState<{ title: string; detail: string; sku: string } | null>(null);
   const editingProduct = (products.data ?? []).find((product) => product.id === editingProductId);
@@ -1130,6 +1133,37 @@ function ProductsPage() {
       },
     );
   };
+  const changeProductStatus = () => {
+    if (!statusChangeTarget) return;
+    const product = statusChangeTarget;
+    const nextStatus = product.status === 'active' ? 'inactive' : 'active';
+    update.mutate(
+      {
+        productId: product.id,
+        data: {
+          name: product.name,
+          category: product.category,
+          unit: product.unit,
+          sellingPrice: product.sellingPrice,
+          reorderLevel: product.reorderLevel,
+          status: nextStatus,
+        },
+      },
+      {
+        onSuccess: () => {
+          refreshProductViews();
+          setFeedback({
+            title: nextStatus === 'inactive' ? 'Product archived' : 'Product restored',
+            detail: nextStatus === 'inactive'
+              ? 'Stock balances and past records are unchanged. This product is no longer available for new sales.'
+              : 'The product is active and available for new sales again.',
+            sku: product.sku,
+          });
+          setStatusChangeTarget(null);
+        },
+      },
+    );
+  };
 
   return (
     <div className="rb-enter">
@@ -1194,6 +1228,7 @@ function ProductsPage() {
                   <td className="px-5 py-3.5"><StatusPill status={product.status} /></td>
                   <td className="px-5 py-3.5"><div className="flex justify-end gap-1 whitespace-nowrap">
                     <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openEditProduct(product)} data-testid={`button-edit-product-${product.id}`}><Pencil className="h-3 w-3" /> Edit</Button>
+                    <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => { update.reset(); setStatusChangeTarget(product); }} data-testid={`${product.status === 'active' ? 'button-archive' : 'button-restore'}-product-${product.id}`}>{product.status === 'active' ? <Archive className="h-3 w-3" /> : <Undo2 className="h-3 w-3" />} {product.status === 'active' ? 'Archive' : 'Restore'}</Button>
                     <Button variant="danger" className="min-h-8 px-2.5 text-[10px]" onClick={() => { remove.reset(); setDeleteTarget(product); }} data-testid={`button-delete-product-${product.id}`}><Trash2 className="h-3 w-3" /> Delete</Button>
                   </div></td>
                 </tr>
@@ -1277,13 +1312,32 @@ function ProductsPage() {
         <Modal title="Permanently delete product?" description={`${deleteTarget.name} will be removed from the catalogue. This cannot be undone.`} onClose={() => { if (remove.isPending) return; setDeleteTarget(null); remove.reset(); }}>
           <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-[11px] leading-5 text-muted-foreground" role="note">
             <div><span className="font-bold text-foreground">SKU:</span> <span className="font-mono">{deleteTarget.sku}</span></div>
-            <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><span><span className="font-bold text-foreground">Safety check:</span> deletion is allowed only when on-hand stock is zero and no stock balance, movement, invoice, return, write-off, or marketing record refers to this product. If it is in use, deletion is blocked and its active/inactive status stays unchanged. Edit the product to mark it inactive if you need to stop selling it while keeping history.</span></div>
+            <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><span><span className="font-bold text-foreground">Safety check:</span> permanent deletion is allowed only when on-hand stock is zero and no stock balance, movement, invoice, return, write-off, or marketing record refers to this product. If it has stock or history, deletion is blocked. Use Archive instead to stop new sales while preserving the stock and all past records.</span></div>
             {deleteTarget.stockOnHand !== 0 && <div className="font-bold text-destructive">Current on-hand stock: {deleteTarget.stockOnHand} {deleteTarget.unit}. Deletion will be blocked.</div>}
           </div>
-          {remove.isError && <div className="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-[12px] text-destructive" role="alert" data-testid="status-delete-product-error"><p className="font-semibold">{remove.error instanceof Error ? remove.error.message : 'Product could not be deleted. Refresh the catalogue and try again.'}</p>{(remove.error as { status?: number } | null)?.status === 409 && <p className="mt-1 text-destructive/80">No changes were made. Edit the product and mark it inactive to preserve its history.</p>}</div>}
+          {remove.isError && <div className="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-[12px] text-destructive" role="alert" data-testid="status-delete-product-error"><p className="font-semibold">{remove.error instanceof Error ? remove.error.message : 'Product could not be deleted. Refresh the catalogue and try again.'}</p>{(remove.error as { status?: number } | null)?.status === 409 && <p className="mt-1 text-destructive/80">No changes were made. Archive the product to preserve its stock and history.</p>}</div>}
           <div className="flex justify-end gap-2 pt-4">
             <Button type="button" variant="secondary" onClick={() => { setDeleteTarget(null); remove.reset(); }} disabled={remove.isPending}>Cancel</Button>
             <Button type="button" variant="danger" onClick={deleteProduct} disabled={remove.isPending} data-testid="button-confirm-delete-product">{remove.isPending ? 'Deleting…' : 'Permanently delete'}</Button>
+          </div>
+        </Modal>
+      )}
+      {statusChangeTarget && (
+        <Modal
+          title={statusChangeTarget.status === 'active' ? 'Archive this product?' : 'Restore this product?'}
+          description={statusChangeTarget.status === 'active'
+            ? 'It will be hidden from new sales and promotion forms. Existing stock and transaction history remain unchanged.'
+            : 'It will become available for new sales again.'}
+          onClose={() => { if (!update.isPending) setStatusChangeTarget(null); }}
+        >
+          <div className="rounded-lg border border-border bg-muted/30 p-3 text-[11px] leading-5">
+            <div className="font-bold">{statusChangeTarget.name} <span className="font-mono text-primary">{statusChangeTarget.sku}</span></div>
+            <div className="mt-1 text-muted-foreground">Current stock remains {statusChangeTarget.stockOnHand} {statusChangeTarget.unit}; archiving does not write off, transfer, or delete stock.</div>
+          </div>
+          {update.isError && <div className="mt-3" role="alert"><QueryError message="Product status could not be changed. Refresh the catalogue and try again." /></div>}
+          <div className="flex justify-end gap-2 pt-4">
+            <Button type="button" variant="secondary" onClick={() => setStatusChangeTarget(null)} disabled={update.isPending}>Cancel</Button>
+            <Button type="button" onClick={changeProductStatus} disabled={update.isPending} data-testid="button-confirm-product-status">{update.isPending ? 'Saving…' : statusChangeTarget.status === 'active' ? 'Archive product' : 'Restore product'}</Button>
           </div>
         </Modal>
       )}
@@ -1687,9 +1741,11 @@ function InvoicesPage() {
   const tenant = useGetTenantContext({ query: { queryKey: getGetTenantContextQueryKey() } });
   const create = useCreateInvoice();
   const update = useUpdateInvoiceDraft();
+  const deleteDraft = useDeleteInvoiceDraft();
   const post = usePostInvoice();
   const queryClient = useQueryClient();
   const currency = tenant.data?.currency ?? 'GHS';
+  const canDeleteDrafts = tenant.data?.currentUser.role === 'Tenant Owner' || tenant.data?.currentUser.role === 'Workspace Admin';
   const today = new Date().toISOString().slice(0, 10);
   const dueDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
   const emptyForm = () => ({ customerId: '', warehouseId: '', issueDate: today, dueDate, notes: '', discountAmount: '0', taxAmount: '0', lines: [{ productId: '', quantity: '1', unitPrice: '' }] });
@@ -1697,6 +1753,7 @@ function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [deleteInvoiceTarget, setDeleteInvoiceTarget] = useState<NonNullable<typeof invoices.data>[number] | null>(null);
   const [loadedEditInvoiceId, setLoadedEditInvoiceId] = useState<string | null>(null);
   const [editLoadError, setEditLoadError] = useState('');
   const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
@@ -1855,22 +1912,50 @@ function InvoicesPage() {
       onError: () => setPostError('The invoice could not be posted. Confirm there is enough stock and try again.'),
     });
   };
+  const deleteInvoiceDraft = () => {
+    if (!deleteInvoiceTarget || !canDeleteDrafts || deleteInvoiceTarget.status !== 'draft') return;
+    const invoice = deleteInvoiceTarget;
+    deleteDraft.mutate({ invoiceId: invoice.id }, {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() });
+        void queryClient.removeQueries({ queryKey: getGetInvoiceQueryKey(invoice.id) });
+        setDeleteInvoiceTarget(null);
+        setSavedMessage(`${invoice.number} draft deleted. Stock and customer balances were not changed.`);
+      },
+    });
+  };
   const hasError = invoices.isError || customers.isError || warehouses.isError || products.isError;
 
   return (
     <div className="rb-enter">
-      <PageHeader eyebrow="Operate / sales ledger" title="Invoices" description="Create, review, and follow every invoice from issue to settlement. Drafts can be edited until posting; posted invoices are locked to protect stock and account history." action={<Button onClick={openNewInvoice} data-testid="button-new-invoice"><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button>} />
+      <PageHeader eyebrow="Operate / sales ledger" title="Invoices" description="Edit drafts until posting; owners and admins can delete drafts. Posted invoices stay locked and are corrected with credit notes." action={<Button onClick={openNewInvoice} data-testid="button-new-invoice"><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button>} />
       {savedMessage && <div className="mb-4 flex items-center gap-2 rounded-lg border border-accent/20 bg-accent/5 px-3 py-2.5 text-[11px] font-semibold text-accent" data-testid="status-invoice-saved"><CheckCircle2 className="h-4 w-4" /> {savedMessage}</div>}
       {postError && <div className="mb-4"><QueryError message={postError} /></div>}
       {hasError ? <QueryError message="Invoice workspace data is temporarily unavailable." /> : <TableFrame>
         <div className="flex flex-col justify-between gap-3 border-b border-border p-4 sm:flex-row sm:items-center"><div><h2 className="text-sm font-extrabold">Sales ledger</h2><p className="mt-1 text-[11px] text-muted-foreground">{filtered.length} of {invoices.data?.length ?? 0} invoices</p></div><div className="flex flex-col gap-2 sm:flex-row"><SearchBar value={search} onChange={setSearch} placeholder="Search invoice or customer..." /><SelectField label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'all', label: 'All statuses' }, { value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'partially_paid', label: 'Partially paid' }, { value: 'paid', label: 'Paid' }, { value: 'overdue', label: 'Overdue' }, { value: 'cancelled', label: 'Cancelled' }]} testId="select-invoice-status" /></div></div>
         <table className="w-full min-w-[1040px] text-left"><thead><tr className="border-b border-border bg-muted/40 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground"><th className="px-5 py-3 font-medium">Invoice</th><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Dates</th><th className="px-4 py-3 font-medium">Total</th><th className="px-4 py-3 font-medium">Paid</th><th className="px-4 py-3 font-medium">Status</th><th className="px-5 py-3 text-right font-medium">Actions</th></tr></thead><tbody className="divide-y divide-border">
           {invoices.isLoading && [1, 2, 3, 4].map((item) => <tr key={item}><td colSpan={7} className="px-5 py-4"><Skeleton className="h-5 w-full" /></td></tr>)}
-          {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoneyExact(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoneyExact(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5"><div className="flex justify-end gap-1">{invoice.status === 'draft' && <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openDraftForEdit(invoice)} data-testid={`button-edit-invoice-${invoice.id}`}><Pencil className="h-3 w-3" /> Edit draft</Button>}<Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => setViewInvoiceId(invoice.id)} data-testid={`button-view-invoice-${invoice.id}`}><FileText className="h-3 w-3" /> View / print</Button>{invoice.status === 'draft' && <Button variant="primary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post'}</Button>}</div></td></tr>)}
+           {!invoices.isLoading && filtered.map((invoice) => <tr key={invoice.id} className="text-[11px] transition-colors hover:bg-muted/30" data-testid={`row-invoice-${invoice.id}`}><td className="px-5 py-3.5"><div className="font-mono font-bold text-primary">{invoice.number}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.lines.length} line{invoice.lines.length === 1 ? '' : 's'} · {invoice.warehouseName}</div></td><td className="px-4 py-3.5"><div className="font-bold">{invoice.customerName}</div><div className="mt-1 text-[10px] text-muted-foreground">{invoice.notes || 'No notes'}</div></td><td className="px-4 py-3.5"><div>{new Date(invoice.issueDate).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}</div><div className={`mt-1 text-[10px] ${invoice.status === 'overdue' ? 'font-bold text-rose-600' : 'text-muted-foreground'}`}>Due {new Date(invoice.dueDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}</div></td><td className="px-4 py-3.5 font-mono font-bold">{formatMoneyExact(invoice.total, currency)}</td><td className="px-4 py-3.5 font-mono text-muted-foreground">{formatMoneyExact(invoice.amountPaid, currency)}</td><td className="px-4 py-3.5"><StatusBadge status={invoice.status} /></td><td className="px-5 py-3.5"><div className="flex justify-end gap-1">{invoice.status === 'draft' && <Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => openDraftForEdit(invoice)} data-testid={`button-edit-invoice-${invoice.id}`}><Pencil className="h-3 w-3" /> Edit draft</Button>}{invoice.status === 'draft' && canDeleteDrafts && <Button variant="danger" className="min-h-8 px-2.5 text-[10px]" onClick={() => { deleteDraft.reset(); setDeleteInvoiceTarget(invoice); }} data-testid={`button-delete-invoice-${invoice.id}`}><Trash2 className="h-3 w-3" /> Delete draft</Button>}<Button variant="secondary" className="min-h-8 px-2.5 text-[10px]" onClick={() => setViewInvoiceId(invoice.id)} data-testid={`button-view-invoice-${invoice.id}`}><FileText className="h-3 w-3" /> View / print</Button>{invoice.status === 'draft' && <Button variant="primary" className="min-h-8 px-2.5 text-[10px]" onClick={() => postDraft(invoice.id)} disabled={post.isPending} data-testid={`button-post-invoice-${invoice.id}`}>{post.isPending ? 'Posting…' : 'Post'}</Button>}</div></td></tr>)}
           {!invoices.isLoading && filtered.length === 0 && <tr><td colSpan={7}><EmptyState icon={ReceiptText} title={search || statusFilter !== 'all' ? 'No matching invoices' : 'No invoices yet'} description={search || statusFilter !== 'all' ? 'Try a different search or status filter.' : 'Create a draft to start your sales ledger.'} action={!search && statusFilter === 'all' ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-3.5 w-3.5" /> New invoice</Button> : undefined} /></td></tr>}
         </tbody></table>
       </TableFrame>}
       {viewInvoiceId && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/90"><AppLoadingScreen compact message="Preparing your invoice…" /></div>}><InvoiceDocumentModal invoiceId={viewInvoiceId} onClose={() => setViewInvoiceId(null)} /></Suspense>}
+      {deleteInvoiceTarget && <Modal
+        title="Delete this invoice draft?"
+        description={`${deleteInvoiceTarget.number} has not been posted. Deleting it permanently removes the draft and its lines.`}
+        onClose={() => { if (!deleteDraft.isPending) { setDeleteInvoiceTarget(null); deleteDraft.reset(); } }}
+      >
+        <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-3 text-[11px] leading-5 text-muted-foreground">
+          <div><span className="font-bold text-foreground">Customer:</span> {deleteInvoiceTarget.customerName}</div>
+          <div><span className="font-bold text-foreground">Total:</span> {formatMoneyExact(deleteInvoiceTarget.total, currency)}</div>
+          <div className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><span>Only draft invoices can be deleted. This does not adjust stock or customer balances. Posted invoices stay in the ledger and must be corrected with a credit note and replacement invoice.</span></div>
+        </div>
+        {deleteDraft.isError && <div className="mt-3 rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-[12px] text-destructive" role="alert" data-testid="status-delete-invoice-error">{deleteDraft.error instanceof Error ? deleteDraft.error.message : 'The draft could not be deleted. Refresh the invoice list and try again.'}</div>}
+        <div className="flex justify-end gap-2 pt-4">
+          <Button type="button" variant="secondary" onClick={() => { setDeleteInvoiceTarget(null); deleteDraft.reset(); }} disabled={deleteDraft.isPending}>Keep draft</Button>
+          <Button type="button" variant="danger" onClick={deleteInvoiceDraft} disabled={deleteDraft.isPending || !canDeleteDrafts} data-testid="button-confirm-delete-invoice">{deleteDraft.isPending ? 'Deleting…' : 'Permanently delete draft'}</Button>
+        </div>
+      </Modal>}
       {open && <Modal title={editingInvoiceId ? 'Edit invoice draft' : 'New invoice draft'} description={editingInvoiceId ? 'Update the draft details before posting. Stock is not affected until the invoice is posted.' : 'Build the invoice now; posting deducts stock and moves it into the issued ledger.'} onClose={closeInvoice}><form onSubmit={submitInvoice} className="space-y-4">
         {editingInvoiceId && !editInvoiceReady && !editLoadError && <div role="status" className="rounded-lg border border-border bg-muted/30 px-3 py-2.5 text-[11px] text-muted-foreground">Loading the latest draft details…</div>}
         {editingInvoiceId && editLoadError && <QueryError message={editLoadError} />}
